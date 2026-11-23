@@ -1,0 +1,45 @@
+{
+  "auth": {
+    "login": "Login completed successfully.",
+    "loginChallengeIssued": "Enter the verification code from your authenticator app.",
+    "loginVerified": "Login verification completed successfully.",
+    "tokensRefreshed": "Tokens refreshed successfully.",
+    "signupStarted": "Signup verification code sent.",
+    "signupVerified": "Signup verification completed successfully.",
+    "signupResent": "Signup verification code resent.",
+    "signupCompleted": "Signup completed successfully.",
+    "passwordResetRequested": "Password reset instructions requested successfully.",
+    "passwordResetValidated": "Password reset token validated successfully.",
+    "passwordChanged": "Password changed successfully."
+  },
+  "users": {
+    "profileRetrieved": "Profile retrieved successfully.",
+    "profileUpdated": "Profile updated successfully.",
+    "accountDeleted": "Account deleted successfully.",
+    "emailChangeRequested": "Email change verification code sent.",
+    "emailChangeResent": "Email change verification code resent.",
+    "emailChanged": "Email address changed successfully.",
+    "twoFactorSetupInitiated": "Two-factor setup initiated successfully.",
+    "twoFactorEnabled": "Two-factor authentication enabled successfully.",
+    "twoFactorDisabled": "Two-factor authentication disabled successfully.",
+    "recoveryCodesRetrieved": "Recovery codes status retrieved successfully.",
+    "recoveryCodesRegenerated": "Recovery codes regenerated successfully.",
+    "linkedAccountsRetrieved": "Linked accounts retrieved successfully.",
+    "oauthLinkInitiated": "OAuth account linking initiated successfully.",
+    "oauthUnlinked": "OAuth account unlinked successfully."
+  },
+  "sessions": {
+    "listRetrieved": "Sessions retrieved successfully."
+  },
+  "admin": {
+    "authAudit": {
+      "listRetrieved": "Authentication audit logs retrieved successfully.",
+      "retrieved": "Authentication audit log retrieved successfully."
+    }
+  },
+  "health": {
+    "live": "Service is alive.",
+    "ready": "Service is ready.",
+    "queues": "Queue health status retrieved successfully."
+  }
+}

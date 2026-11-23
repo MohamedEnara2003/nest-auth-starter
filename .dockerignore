@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+.git
+.github
+.env*
+!.env.example
+*.log
+test
+docs
+README.md
+AGENTS.md
+SECRETS_ROTATION_REPORT.md

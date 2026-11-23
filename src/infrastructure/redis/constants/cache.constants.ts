@@ -1,0 +1,2 @@
+export const DEFAULT_CACHE_TTL_SECONDS = 300;
+export const DEFAULT_CACHE_JITTER_SECONDS = 0;

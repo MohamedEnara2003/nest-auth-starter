@@ -1,0 +1,10 @@
+export const AUDIT_METADATA_MAX_BYTES = 3072;
+export const AUDIT_METADATA_DB_MAX_BYTES = 4096;
+export const AUDIT_METADATA_MAX_DEPTH = 2;
+export const AUDIT_USER_AGENT_MAX_LENGTH = 512;
+export const AUDIT_DEVICE_ID_MAX_LENGTH = 128;
+export const AUDIT_FAILURE_REASON_MAX_LENGTH = 64;
+export const AUDIT_LOGIN_FAILED_DEDUPE_TTL_SECONDS = 60;
+export const AUDIT_LOGIN_FAILED_LOCAL_LRU_MAX = 2048;
+export const AUDIT_PRUNE_SESSION_FLAG = 'app.audit_retention_prune';
+export const AUDIT_ADMIN_DELETE_SESSION_FLAG = 'app.audit_admin_delete';

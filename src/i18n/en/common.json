@@ -1,0 +1,8 @@
+{
+  "success": "Operation successful",
+  "GET": "Retrieved successfully",
+  "POST": "Created successfully",
+  "PUT": "Updated successfully",
+  "PATCH": "Updated successfully",
+  "DELETE": "Deleted successfully"
+}

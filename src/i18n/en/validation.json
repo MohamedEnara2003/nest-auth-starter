@@ -1,0 +1,57 @@
+{
+  "invalid": "The provided value is invalid.",
+  "name": {
+    "invalid": "Name is invalid."
+  },
+  "email": {
+    "invalid": "Email address is invalid."
+  },
+  "password": {
+    "invalid": "Password does not meet the requirements."
+  },
+  "identifier": {
+    "invalid": "Identifier is invalid."
+  },
+  "channel": {
+    "invalid": "Channel must be email or sms."
+  },
+  "code": {
+    "invalid": "Verification code is invalid."
+  },
+  "recoveryCode": {
+    "invalid": "Recovery code is invalid."
+  },
+  "codeXorRecovery": {
+    "invalid": "Provide either a verification code or a recovery code, not both."
+  },
+  "challengeId": {
+    "invalid": "Challenge ID is invalid."
+  },
+  "token": {
+    "invalid": "Token is invalid."
+  },
+  "locale": {
+    "invalid": "Locale is invalid."
+  },
+  "except_current": {
+    "invalid": "except_current must be true or false."
+  },
+  "userId": {
+    "invalid": "User ID must be a valid UUID."
+  },
+  "device": {
+    "invalid": "Device is invalid."
+  },
+  "active": {
+    "invalid": "Active must be a boolean."
+  },
+  "page": {
+    "invalid": "Page must be a number."
+  },
+  "provider": {
+    "invalid": "OAuth provider is invalid."
+  },
+  "handoffCode": {
+    "invalid": "OAuth exchange code is invalid."
+  }
+}

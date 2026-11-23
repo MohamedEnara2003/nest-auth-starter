@@ -1,0 +1,38 @@
+{
+  "validationFailed": "Validation failed.",
+  "unauthorized": "Authentication is required.",
+  "forbidden": "You do not have permission to perform this action.",
+  "notFound": "The requested resource was not found.",
+  "conflict": "The request conflicts with the current resource state.",
+  "tooManyRequests": "Too many requests. Please try again later.",
+  "serviceUnavailable": "The service is temporarily unavailable.",
+  "unprocessableEntity": "The request could not be processed.",
+  "notImplemented": "This operation is not implemented.",
+  "gatewayTimeout": "The upstream service did not respond in time.",
+  "unsupportedMediaType": "The request media type is not supported.",
+  "payloadTooLarge": "The request payload is too large.",
+  "badGateway": "The upstream service returned an invalid response.",
+  "internalError": "An unexpected error occurred.",
+  "mailSendFailed": "The email could not be sent.",
+  "otp": {
+    "cooldown": "Please wait {{retryAfter}} seconds before requesting another verification code.",
+    "resendLimitReached": "You have reached the verification code resend limit. Please try again in {{retryAfter}} seconds.",
+    "expired": "The verification code has expired. Request a new code.",
+    "invalid": "The verification code is invalid.",
+    "locked": "Too many incorrect verification attempts. Try again in {{retryAfter}} seconds."
+  },
+  "twoFactor": {
+    "alreadyEnabled": "Two-factor authentication is already enabled.",
+    "notEnabled": "Two-factor authentication is not enabled.",
+    "setupExpired": "Two-factor setup has expired or has not been initiated. Request a new setup code."
+  },
+  "oauth": {
+    "stateInvalid": "The OAuth session is invalid or has expired. Please try signing in again.",
+    "failed": "OAuth authentication could not be completed. Please try again.",
+    "emailUnverified": "Your OAuth provider email address must be verified before signing in.",
+    "emailMissing": "Your OAuth provider did not return an email address.",
+    "accountConflict": "This email or OAuth account is already associated with an existing account.",
+    "alreadyLinked": "This OAuth provider is already linked to your account.",
+    "lastAuthMethod": "You cannot unlink your last remaining sign-in method."
+  }
+}

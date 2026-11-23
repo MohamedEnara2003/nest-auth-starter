@@ -1,0 +1,45 @@
+{
+  "auth": {
+    "login": "تم تسجيل الدخول بنجاح.",
+    "loginChallengeIssued": "أدخل رمز التحقق من تطبيق المصادقة الخاص بك.",
+    "loginVerified": "تم التحقق من تسجيل الدخول بنجاح.",
+    "tokensRefreshed": "تم تحديث الرموز بنجاح.",
+    "signupStarted": "تم إرسال رمز التحقق للتسجيل.",
+    "signupVerified": "تم التحقق من التسجيل بنجاح.",
+    "signupResent": "تمت إعادة إرسال رمز التحقق للتسجيل.",
+    "signupCompleted": "تم إنشاء الحساب بنجاح.",
+    "passwordResetRequested": "تم طلب تعليمات إعادة تعيين كلمة المرور بنجاح.",
+    "passwordResetValidated": "تم التحقق من رمز إعادة تعيين كلمة المرور بنجاح.",
+    "passwordChanged": "تم تغيير كلمة المرور بنجاح."
+  },
+  "users": {
+    "profileRetrieved": "تم استرجاع الملف الشخصي بنجاح.",
+    "profileUpdated": "تم تحديث الملف الشخصي بنجاح.",
+    "accountDeleted": "تم حذف الحساب بنجاح.",
+    "emailChangeRequested": "تم إرسال رمز التحقق لتغيير البريد الإلكتروني.",
+    "emailChangeResent": "تمت إعادة إرسال رمز التحقق لتغيير البريد الإلكتروني.",
+    "emailChanged": "تم تغيير البريد الإلكتروني بنجاح.",
+    "twoFactorSetupInitiated": "تم بدء إعداد المصادقة الثنائية بنجاح.",
+    "twoFactorEnabled": "تم تفعيل المصادقة الثنائية بنجاح.",
+    "twoFactorDisabled": "تم إلغاء تفعيل المصادقة الثنائية بنجاح.",
+    "recoveryCodesRetrieved": "تم استرجاع حالة رموز الاسترداد بنجاح.",
+    "recoveryCodesRegenerated": "تمت إعادة توليد رموز الاسترداد بنجاح.",
+    "linkedAccountsRetrieved": "تم استرجاع الحسابات المرتبطة بنجاح.",
+    "oauthLinkInitiated": "تم بدء ربط الحساب الخارجي بنجاح.",
+    "oauthUnlinked": "تم فك ارتباط الحساب الخارجي بنجاح."
+  },
+  "sessions": {
+    "listRetrieved": "تم استرجاع الجلسات بنجاح."
+  },
+  "admin": {
+    "authAudit": {
+      "listRetrieved": "تم استرجاع سجلات تدقيق المصادقة بنجاح.",
+      "retrieved": "تم استرجاع سجل تدقيق المصادقة بنجاح."
+    }
+  },
+  "health": {
+    "live": "الخدمة تعمل.",
+    "ready": "الخدمة جاهزة.",
+    "queues": "تم استرجاع حالة قوائم الانتظار بنجاح."
+  }
+}

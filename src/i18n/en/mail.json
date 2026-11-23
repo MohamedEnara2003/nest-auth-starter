@@ -1,0 +1,103 @@
+{
+  "RIGHTS_RESERVED": "All rights reserved.",
+  "PASSWORD_RESET": {
+    "SUBJECT": "Reset your password",
+    "TITLE": "Password reset",
+    "SUBTITLE": "We received a request to reset the password for your account.",
+    "PARAGRAPH": "Use the link below to choose a new password. If you did not request this, you can ignore this email.",
+    "LINK_TEXT": "Reset password"
+  },
+  "EMAIL_CHANGED_NOTICE": {
+    "OLD": {
+      "SUBJECT": "Your email address was changed",
+      "TITLE": "Email address changed",
+      "SUBTITLE": "The email address for your {appName} account was recently updated.",
+      "PARAGRAPH": "If you made this change, no further action is needed. If you did not authorize this change, please contact support immediately and secure your account."
+    },
+    "NEW": {
+      "SUBJECT": "Your new email address is confirmed",
+      "TITLE": "Email address updated",
+      "SUBTITLE": "Your {appName} account email address has been updated.",
+      "PARAGRAPH": "You can now sign in and receive security notifications at this email address. Other active sessions have been signed out."
+    }
+  },
+  "TWO_FACTOR_NOTICE": {
+    "ENABLED": {
+      "SUBJECT": "Two-Factor Authentication enabled",
+      "TITLE": "Two-Factor Authentication enabled",
+      "SUBTITLE": "Two-Factor Authentication (TOTP) has been enabled on your {appName} account.",
+      "PARAGRAPH": "Your account is now protected with an authenticator app. Keep your recovery codes stored in a safe place."
+    },
+    "DISABLED": {
+      "SUBJECT": "Two-Factor Authentication disabled",
+      "TITLE": "Two-Factor Authentication disabled",
+      "SUBTITLE": "Two-Factor Authentication was disabled on your {appName} account.",
+      "PARAGRAPH": "Other active sessions have been signed out. If you did not make this change, secure your account immediately by changing your password."
+    },
+    "RECOVERY_USED": {
+      "SUBJECT": "A recovery code was used to sign in",
+      "TITLE": "Recovery code used",
+      "SUBTITLE": "A single-use recovery code was used to sign in to your {appName} account.",
+      "PARAGRAPH": "You have {remainingCodesCount} recovery code(s) remaining. If this was not you, change your password and regenerate your recovery codes immediately."
+    },
+    "RECOVERY_LOW_WARNING": "Warning: You only have {remainingCodesCount} recovery code(s) remaining. Regenerate your recovery codes soon to avoid losing access to your account.",
+    "LEGACY_RESET": {
+      "SUBJECT": "Security notice: Re-enable Two-Factor Authentication",
+      "TITLE": "Two-Factor Authentication update required",
+      "SUBTITLE": "Legacy Email-OTP Two-Factor Authentication has been retired for your {appName} account.",
+      "PARAGRAPH": "Your Two-Factor Authentication setting was reset during our upgrade to authenticator-based TOTP. Please sign in and set up an authenticator app to re-enable 2FA."
+    }
+  },
+  "OAUTH_NOTICE": {
+    "LINKED": {
+      "SUBJECT": "External sign-in account linked",
+      "TITLE": "External account linked",
+      "SUBTITLE": "A {provider} account was linked to your {appName} account.",
+      "PARAGRAPH": "You can now use this external account to sign in. If you did not authorize this change, unlink it and secure your account immediately."
+    },
+    "UNLINKED": {
+      "SUBJECT": "External sign-in account unlinked",
+      "TITLE": "External account unlinked",
+      "SUBTITLE": "A {provider} account was unlinked from your {appName} account.",
+      "PARAGRAPH": "Other active sessions have been signed out. If you did not make this change, secure your account immediately by changing your password."
+    }
+  },
+  "OTP": {
+    "ConfirmEmail": {
+      "SUBJECT": "Confirm Your Email Address",
+      "TITLE": "Confirm Your Email Address",
+      "SUBTITLE": "Welcome to {appName}! Please verify your email address to complete your registration.",
+      "PARAGRAPH": "This code expires in {expiresIn} minutes. If you did not create an account, you can safely ignore this email."
+    },
+    "VerifyNewDevice": {
+      "SUBJECT": "Security Alert: New Device Login Detected",
+      "TITLE": "New Device Login Attempt",
+      "SUBTITLE": "We noticed a login attempt from a new device. Please use this code to verify your identity.",
+      "PARAGRAPH": "This code expires in {expiresIn} minutes. If this wasn't you, please secure your account immediately by resetting your password."
+    },
+    "ResetPassword": {
+      "SUBJECT": "Reset Your Password",
+      "TITLE": "Reset Your Password",
+      "SUBTITLE": "We received a request to reset your password. Use the code below to proceed.",
+      "PARAGRAPH": "This code expires in {expiresIn} minutes. If you didn't request a password reset, you can safely ignore this email."
+    },
+    "UpdateEmail": {
+      "SUBJECT": "Verify Your New Email Address",
+      "TITLE": "Update Email Address",
+      "SUBTITLE": "Please verify your new email address using the code below.",
+      "PARAGRAPH": "This code expires in {expiresIn} minutes."
+    },
+    "DeleteAccount": {
+      "SUBJECT": "Confirm Account Deletion Request",
+      "TITLE": "Account Deletion Request",
+      "SUBTITLE": "You are about to permanently delete your account. This action cannot be undone.",
+      "PARAGRAPH": "This code expires in {expiresIn} minutes. If you did not request to delete your account, secure it immediately."
+    },
+    "AccountExists": {
+      "SUBJECT": "Your account already exists",
+      "TITLE": "Account Already Registered",
+      "SUBTITLE": "An account for this email address already exists at {appName}.",
+      "PARAGRAPH": "If you requested a signup code, no action is needed: sign in with your existing password. If you did not, you can ignore this email."
+    }
+  }
+}

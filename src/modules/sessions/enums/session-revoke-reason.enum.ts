@@ -1,0 +1,15 @@
+export enum SessionRevokeReason {
+  LOGOUT = 'logout',
+  LOGOUT_ALL = 'logout_all',
+  PASSWORD_CHANGE = 'password_change',
+  PASSWORD_RESET = 'password_reset',
+  EMAIL_CHANGED = 'email_changed',
+  ACCOUNT_SUSPENDED = 'account_suspended',
+  ACCOUNT_DELETED = 'account_deleted',
+  ADMIN_REVOKED = 'admin_revoked',
+  REUSE_DETECTED = 'reuse_detected',
+  SUSPICIOUS_ACTIVITY = 'suspicious_activity',
+  MAX_SESSIONS_EXCEEDED = 'max_sessions_exceeded',
+  TWO_FACTOR_DISABLED = 'two_factor_disabled',
+  OAUTH_UNLINKED = 'oauth_unlinked',
+}

@@ -1,0 +1,50 @@
+# Development-only stack. Do not expose these services directly to the internet.
+name: nest-auth-starter-dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nest-auth-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: nest_auth_starter
+    ports:
+      # 5433 on the host. A local PostgreSQL often already owns 5432, and that
+      # server rejects this project's role even when the container password is correct.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d nest_auth_starter"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: nest-auth-redis-dev
+    restart: unless-stopped
+    # Production should set maxmemory and use noeviction; auth state must not be evicted.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: nest-auth-mailpit-dev
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  pgdata:
+  redisdata:
