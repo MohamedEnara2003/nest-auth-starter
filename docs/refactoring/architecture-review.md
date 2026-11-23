@@ -113,11 +113,6 @@ graph TD
   AuthModule --> CredentialsModule
   AuthModule --> AuditModule
   AuthModule --> DatabaseModule
-
-  %% Reverse / layer-violating static TS imports (not NestJS module imports)
-  MailModule -. "TS import: OTPTypeEnum" .-> OtpModule
-  OAuthModule -. "TS import: OAuthProvider (7 files)" .-> AuthModule
-  UsersModule -. "TS import: OAuthProvider (1 file)" .-> AuthModule
 ```
 
 ### 3.2 Module inventory (`*.module.ts`)
@@ -151,7 +146,7 @@ graph TD
 | `AuthModule` (`src/modules/auth/auth.module.ts:28-60`) | Orchestrator | `CryptoModule`, `MailModule`, `OtpModule`, `OAuthModule`, `TotpModule`, `UsersModule`, `SessionsModule`, `CredentialsModule`, `AuditModule`, `DatabaseModule`, `TypeOrmModule.forFeature([PasswordResetTokenEntity])` | `AuthController`, `AuthService`, `AuthSessionIssuer`, `LoginService`, `LoginChallengeService`, `OAuthAuthService`, `PasswordManagementService`, `SignupService`, `RefreshService`, `LoginAttemptService`, `AccessTokenGuard`, `CookieCsrfGuard`, `PasswordResetTokenRepository` | `AuthService`, `CookieCsrfGuard`, `AccessTokenGuard` |
 
 - **`forwardRef` usage:** `0` occurrences across `src/`.
-- **Circular dependencies (`madge --circular`):** `0` NestJS module cycles; **`2` file-level TypeScript cycles** (`common/logger/logger.service.ts` ↔ `common/logger/log-file-writer.service.ts` and `config/env.schema.ts` ↔ `config/fastify-trust-proxy.ts`).
+- **Circular dependencies (`madge --circular`):** `0` NestJS module cycles; **`0` file-level TypeScript cycles** (2 baseline cycles resolved in PR 2 / `Phase 5b`).
 
 ---
 
@@ -168,9 +163,9 @@ graph TD
 | **H7** | Audit reliability: in-process events can drop critical events on crash | **PARTIAL** | **P2** | **Transactional (crash-safe, committed atomically via `recordInTransaction`):** `PASSWORD_CHANGED` (`password-management.service.ts:350`), `PASSWORD_RESET_CONFIRMED` (`253`), `TOTP_DISABLED` (`user-security.service.ts:461`), `TOTP_ENABLED` (`364`), `RECOVERY_CODES_REGENERATED` (`536`), `OAUTH_UNLINKED` (`773`), `EMAIL_CHANGED` (`905`), `SESSION_REVOKED` (`sessions.service.ts:264`), `SESSIONS_REVOKED_ALL` (`305`), `LOGOUT` (`refresh.service.ts:229`), `LOGIN_SUCCESS` (`login.service.ts:370,389,541`), `SIGNUP_COMPLETED` (`signup.service.ts:235`), `ACCOUNT_DELETED`/`STATUS_CHANGED` (`users.service.ts:165,279,318`). **In-process async `EventEmitter2` (`emitPostTx` / `emitSecurityEvent` → `AuthAuditListener` `@OnEvent(..., { async: true })`, `auth-audit.listener.ts:35-110`):** `LOGIN_FAILED`/`LOGIN_LOCKED` (`login.service.ts:77,98,127,143,162,190,251,307,336,439,579`), `TOTP_VERIFICATION_FAILED`/`TOTP_LOCKED`/`RECOVERY_CODE_FAILED`/`LOCKED` (`totp.service.ts:319,361,489,500,535,547,567,578`), OAuth failures (`oauth-auth.service.ts:316-949`, `user-security.service.ts:577-730`). `REFRESH_TOKEN_REUSED` (`refresh.service.ts:108`) uses awaited `recordBestEffort`. Graceful shutdown drains `inFlight` (`auth-audit.listener.ts:112-124`), but `SIGKILL`/OOM or DB outage drops `emitPostTx`/`recordBestEffort` rows. **Dedupe gap:** `AuthAuditService.shouldDeduplicateInDb` (`auth-audit.service.ts:184-193`) only dedupes `LOGIN_FAILED`, **not** repeated `LOGIN_LOCKED` hits on an already-locked account (`login.service.ts:96-114`) | State-mutating security events (password change, 2FA disable, session revoke) are already ACID-safe; residual risk is loss of failure/lockout rows on hard crash and un-deduped `LOGIN_LOCKED` row amplification under brute force against a locked account. **Fix:** **SEPARATE BEHAVIOR-CHANGE PR** (`Phase 11A`). |
 | **H8** | Redis failure policy is undocumented across flows (fail-open vs fail-closed) | **CONFIRMED** | **P1** | `AllExceptionFilter` (`src/common/filters/all-exception.filter.ts:79-80`) maps all uncaught `RedisUnavailableError` to `503 SERVICE_UNAVAILABLE`. Verified per-flow behavior: **Fail-closed (`503`):** `AccessTokenGuard` (`access-token.guard.ts:39-45`), `RedisThrottlerStorage` (`redis-throttler.storage.ts:68-78`), `LoginAttemptService` (`login-attempt.service.ts:43,55,78`), `LoginChallengeService` (`login-challenge.service.ts:34,50`), `OtpService` (`otp.service.ts:40,96`), `SignupService` (`signup.service.ts:130,167,196`), `AuthSessionIssuer.finalize` + DB compensation (`auth-session-issuer.service.ts:111-116`), `RefreshService` + DB restore (`refresh.service.ts:160-202`), `OAuthStateService` (`oauth-state.service.ts:71,92,169,191`), `TotpService` lockouts (`totp.service.ts:483,530`). **Fail-open / degraded:** `SessionRevocationWriter` (`session-revocation-writer.service.ts:21-70`: 3 retries, logs `auth.revocation_fence_failed`, relies on ≤10m JWT TTL), `TotpService.clearPendingState` (`totp.service.ts:461-472`: logs warn), `AuthAuditService.shouldDeduplicateInDb` (`auth-audit.service.ts:212-227`: local LRU fallback), `CacheInterceptor` (`cache.interceptor.ts:63-71,87-99`: logs error, serves uncached) | Behavior is largely consistent (security-critical paths fail closed to `503`), but undocumented in one policy table and untested as a unified matrix; Redis outage causes complete API blackout even on public endpoints due to fail-closed `RedisThrottlerStorage`. **Fix:** Document policy matrix (behavior-preserving) + evaluate any opt-in policy changes in **SEPARATE PR** (`Phase 11B`). |
 | **H9** | Naming and layout drift (`dto`/`dtos`, `interceptor`/`interceptors`, `custom-*`, `admin/modules/*`, `config/` checks) | **CONFIRMED** | **P2** | `src/modules/admin/modules/auth-audit/dto/` vs `src/modules/{auth,oauth,sessions,users}/dtos/`; `src/infrastructure/redis/interceptor/` vs `src/common/interceptors/`; `custom-jwt.*`, `custom-throttler.*`, `custom-i18n.service.ts`, `custom-validation.pipe.ts`; `src/modules/admin/modules/auth-audit/` double `modules/` nesting; `src/config/` mixes 5 core config files with 3 guard/warning checks (`deployment-opt-out-check.ts`, `insecure-network-warning.ts`, `threadpool-warning.ts`) | Inconsistent folder plurals and redundant `modules/` nesting slow onboarding and complicate glob rules in CI/tooling. **Fix:** Normalize folder names (`dtos/`, `config/checks/`, `admin/auth-audit/`) in `Phase 5`; keep `custom-*` symbol names unless team approves churn (Open Question #2). |
-| **H11** | **NEW (`madge`):** Two file-level circular dependencies exist in `src/` | **CONFIRMED** | **P2** | `src/common/logger/logger.service.ts:10` ↔ `src/common/logger/log-file-writer.service.ts:4` (`AppLoggerOptions`); `src/config/env.schema.ts:4` ↔ `src/config/fastify-trust-proxy.ts:3` (`isValidCidr` / `EnvConfig`) | Both are type-only cycles today (zero runtime failure), but they block enabling a strict `madge --circular` zero-cycle CI gate. **Fix:** Extract `logger.types.ts` and `cidr.util.ts` (`Phase 5`). |
-| **H12** | **NEW (Checklist §1.2):** Infrastructure `MailModule` imports from feature module `OtpModule` | **CONFIRMED** | **P2** | `src/infrastructure/mail/types/mail.types.ts:3` and `src/infrastructure/mail/templates/mail-templates.service.ts:29` import `OTPTypeEnum` from `@modules/otp/enums/otp.enum.js` | Single enum-only layer inversion (`infrastructure` → `modules`); blocks strict layer rules in `dependency-cruiser`. **Fix:** Move `OTPTypeEnum` to `src/common/enums/otp-type.enum.ts` (`Phase 5`). |
-| **H13** | **NEW (Checklist §1.1):** Reverse-direction imports of `OAuthProvider` from leaf `OAuthModule` and `UsersModule` into `AuthModule` | **CONFIRMED** | **P2** | 7 files in `src/modules/oauth/` (`oauth-provider-param.dto.ts:2`, `user-oauth-account.entity.ts:5`, `oauth.interface.ts:2`, `user-oauth-account.repository.ts:4`, `google-oidc-client.service.ts:9`, `oauth-account.service.ts:3`, `oauth-state.service.ts:10`) + `src/modules/users/services/user-security.service.ts:21` import `OAuthProvider` from `@modules/auth/enums/auth-provider.enum.js` while `AuthModule` imports both `OAuthModule` and `UsersModule` | Enum-only inverted file dependency (`auth` ↔ `oauth`, `auth` ↔ `users`); blocks leaf-to-orchestrator CI boundary rule. **Fix:** Move `OAuthProvider` to `src/modules/oauth/enums/oauth-provider.enum.ts` (`Phase 5`). |
+| **H11** | **NEW (`madge`):** Two file-level circular dependencies exist in `src/` | **RESOLVED (PR 2)** | **P2** | `src/common/logger/logger.service.ts:10` ↔ `src/common/logger/log-file-writer.service.ts:4` (`AppLoggerOptions`); `src/config/env.schema.ts:4` ↔ `src/config/fastify-trust-proxy.ts:3` (`isValidCidr` / `EnvConfig`) | Both were type-only cycles blocking a strict `madge --circular` zero-cycle CI gate. **Fixed in PR 2 (`Phase 5b`):** Extracted `src/common/logger/logger.types.ts` and `src/common/utils/cidr.util.ts`; `madge --circular` now reports `0` cycles. |
+| **H12** | **NEW (Checklist §1.2):** Infrastructure `MailModule` imports from feature module `OtpModule` | **RESOLVED (PR 2)** | **P2** | `src/infrastructure/mail/types/mail.types.ts:3` and `src/infrastructure/mail/templates/mail-templates.service.ts:29` imported `OTPTypeEnum` from `@modules/otp/enums/otp.enum.js` | Single enum-only layer inversion (`infrastructure` → `modules`). **Fixed in PR 2 (`Phase 5b`):** Moved `OTPTypeEnum` to `src/common/enums/otp-type.enum.ts`; `0` `infrastructure`/`common`/`config` → `modules` imports remain. |
+| **H13** | **NEW (Checklist §1.1):** Reverse-direction imports of `OAuthProvider` from leaf `OAuthModule` and `UsersModule` into `AuthModule` | **RESOLVED (PR 2)** | **P2** | 7 files in `src/modules/oauth/` (`oauth-provider-param.dto.ts:2`, `user-oauth-account.entity.ts:5`, `oauth.interface.ts:2`, `user-oauth-account.repository.ts:4`, `google-oidc-client.service.ts:9`, `oauth-account.service.ts:3`, `oauth-state.service.ts:10`) + `src/modules/users/services/user-security.service.ts:21` imported `OAuthProvider` from `@modules/auth/enums/auth-provider.enum.js` while `AuthModule` imports both `OAuthModule` and `UsersModule` | Enum-only inverted file dependency (`auth` ↔ `oauth`, `auth` ↔ `users`). **Fixed in PR 2 (`Phase 5b`):** Moved `OAuthProvider` to `src/modules/oauth/enums/oauth-provider.enum.ts` and removed empty `src/modules/auth/enums/`. |
 | **H14** | **NEW (Open `DEP-01`):** Inert global `CacheInterceptor` runs on every HTTP request | **CONFIRMED** | **P2** | `src/infrastructure/redis/redis.module.ts:17-20` registers `APP_INTERCEPTOR: CacheInterceptor`; grep across `src/` and `test/` shows **0** route handlers use `@CachePolicy` (`src/common/decorators/cache/cache-policy.decorator.ts:20`) | Adds per-request reflector overhead on every `GET` and hides dead interceptor coupling inside `RedisModule`. **Fix:** Remove global `APP_INTERCEPTOR` registration (`Phase 5`; confirm deletion vs opt-in in Open Question #3). |
 | **H15** | **NEW (Checklist §2.1 & §3.4):** `LegacyTwoFactorResetNotifier` has unbounded cron loop and performs BullMQ I/O inside a PostgreSQL transaction | **CONFIRMED** | **P1** | `src/modules/users/services/legacy-two-factor-reset-notifier.service.ts:61-67` (`for (;;)` with no `maxBatches` cap); `lines 74-131` calls `await this.mailProducer.enqueueTwoFactorNotice(...)` (`line 100`) inside `dataSource.transaction(...)` holding `FOR UPDATE OF n SKIP LOCKED` locks | Under backlog or Redis slowdown, holds PostgreSQL connections and row locks across network timeouts and can stall event loop/DB pool indefinitely. **Fix:** **SEPARATE BEHAVIOR-CHANGE PR** (`Phase 11C` — or delete entirely if legacy migration is finished; see Open Question #7). |
 | **H16** | **NEW (Checklist §3.3 & `TEST-01`):** `THROTTLER_NAMES` drift, broken E2E test, and missing PG `57014` → `504` mapping | **CONFIRMED** | **P2** | `src/common/decorators/auth-throttle.decorator.ts:6-28,34,42-46` omits `'authOAuthIp'` (registered at `custom-throttler.module.ts:208`) and iterates `THROTTLER_NAMES` at runtime for `SkipThrottle`; `test/app.e2e-spec.ts:19-24` (**FIXED in PR 1**) asserted `GET /` → `'Hello World!'`; `src/common/filters/all-exception.filter.ts:78-88` maps PG `57014` (`statement_timeout` from `AuthAuditLogRepository.findAll`) to `500` instead of `504 GATEWAY_TIMEOUT` | Typo risk + runtime `SkipThrottle` metadata drift on `@AuthThrottle`, formerly broken `npm run test:e2e` (repaired in PR 1), and non-standard `500` on audit query timeout. **Fix:** `test/app.e2e-spec.ts` repaired in `Phase 5a` (PR 1); move `THROTTLER_NAMES` + PG `57014` → `504` to **SEPARATE PRs** (`Phase 11D–E`). |
@@ -230,7 +225,7 @@ src/
    │  │  └─ linked-accounts.controller.ts      # /users/me/oauth/*
    │  ├─ dtos/                                 # [MOVED from users/dtos/ security DTOs]
    │  └─ services/
-   │     ├─ account-deletion.service.ts        # [EXTRACTED from UsersService.deleteAccount + setStatus(DELETED)]
+   │     ├─ account-deletion.service.ts        # [EXTRACTED from UsersService.deleteAccount; dead UsersService.setStatus deleted]
    │     ├─ email-change.service.ts            # [EXTRACTED from UserSecurityService]
    │     ├─ two-factor-settings.service.ts     # [EXTRACTED from UserSecurityService]
    │     ├─ linked-accounts.service.ts         # [EXTRACTED from UserSecurityService]
@@ -252,10 +247,10 @@ src/
    │  └─ services/
    │     ├─ password-login.service.ts          # [SPLIT from login.service.ts]
    │     ├─ login-verification.service.ts      # [SPLIT from login.service.ts]
-   │     ├─ login-session.helper.ts            # [NEW shared login helper: issueLoginSession, userAgentHash, invalidLogin]
+   │     ├─ login-session.service.ts           # [NEW shared internal login service: issueLoginSession, userAgentHash, invalidLogin]
    │     ├─ oauth-browser.service.ts           # [SPLIT from oauth-auth.service.ts]
    │     ├─ oauth-exchange.service.ts          # [SPLIT from oauth-auth.service.ts]
-   │     └─ oauth-auth-shared.helper.ts        # [NEW shared OAuth helper: emitOAuthLoginFailed, userAgentHash, invalidCredentials/State]
+   │     └─ oauth-auth-shared.service.ts       # [NEW shared internal OAuth service: emitOAuthLoginFailed, userAgentHash, invalidCredentials/State]
    ├─ credentials/
    │  ├─ entities/password-reset-token.entity.ts         # [MOVED from modules/auth/entities/]
    │  └─ repositories/password-reset-token.repository.ts # [MOVED from modules/auth/repositories/]
@@ -277,7 +272,7 @@ src/
    └─ users/                                   # [SLIMMED — profile CRUD + user data access only]
       ├─ users.module.ts                       # Imports only TypeORM, DatabaseModule, SessionsModule, CredentialsModule, AuditModule
       ├─ users.controller.ts                   # GET /users/me, PATCH /users/me
-      └─ users.service.ts                      # Profile CRUD + find/create/recordLogin + non-DELETED setStatus
+      └─ users.service.ts                      # Profile CRUD + find/create/recordLogin + transactional helpers (dead setStatus deleted)
 ```
 
 ---
@@ -290,10 +285,10 @@ src/
   - [x] Delete empty directory `src/modules/health/enums/` (keep `src/modules/auth/lua/` for Phase 6) *(Done in PR 1)*.
   - [x] Delete alias `src/modules/users/enums/user-role.enum.ts` → replace `UserRole` with `SystemRoleEnum` (`@common/enums/roles.enum.js`) *(Done in PR 1)*.
   - [x] Delete unused export `isTrustedProxyIp` in `src/common/utils/trust-proxy.ts:39-41` *(Done in PR 1)*.
-  - Create `src/common/logger/logger.types.ts` (move `LogLevel`, `LogContext`, `AppLoggerOptions` from `logger.service.ts`) → breaks cycle H11-1.
-  - Create `src/common/utils/cidr.util.ts` (move `isValidCidr` from `fastify-trust-proxy.ts`) → breaks cycle H11-2.
-  - Move `OTPTypeEnum` from `src/modules/otp/enums/otp.enum.ts` → `src/common/enums/otp-type.enum.ts` (keep `RequestScriptStatus`/`VerifyScriptStatus` in `otp.enum.ts`) → fixes H12.
-  - Move `src/modules/auth/enums/auth-provider.enum.ts` → `src/modules/oauth/enums/oauth-provider.enum.ts` → fixes H13.
+  - [x] Create `src/common/logger/logger.types.ts` (move `LogLevel`, `LogContext`, `AppLoggerOptions` from `logger.service.ts`) → breaks cycle H11-1 *(Done in PR 2)*.
+  - [x] Create `src/common/utils/cidr.util.ts` (move `isValidCidr` from `fastify-trust-proxy.ts`) → breaks cycle H11-2 *(Done in PR 2)*.
+  - [x] Move `OTPTypeEnum` from `src/modules/otp/enums/otp.enum.ts` → `src/common/enums/otp-type.enum.ts` (keep `RequestScriptStatus`/`VerifyScriptStatus` in `otp.enum.ts`) → fixes H12 *(Done in PR 2)*.
+  - [x] Move `src/modules/auth/enums/auth-provider.enum.ts` → `src/modules/oauth/enums/oauth-provider.enum.ts` (and delete empty `src/modules/auth/enums/`) → fixes H13 *(Done in PR 2)*.
   - Move `src/modules/auth/entities/password-reset-token.entity.ts` → `src/modules/credentials/entities/password-reset-token.entity.ts` and `src/modules/auth/repositories/password-reset-token.repository.ts` → `src/modules/credentials/repositories/password-reset-token.repository.ts`; export `PasswordResetTokenRepository` from `CredentialsModule` (`TypeOrmModule.forFeature([UserCredentialEntity, PasswordResetTokenEntity])`).
   - Move `src/common/utils/dev-oauth-callback.hook.ts` (+ `.spec.ts`) → `src/modules/oauth/dev/dev-oauth-callback.hook.ts` (+ `.spec.ts`).
   - Move `src/common/utils/auth-no-store.hook.ts` (+ `.spec.ts`), `src/common/utils/no-store-header.ts` (+ `.spec.ts`), and `src/common/context/request-context.hook.ts` → `src/common/http/`.
@@ -303,9 +298,10 @@ src/
   - *(Moved to Phase 11E after PR 1 pre-check)*: Adding `'authOAuthIp'` to `THROTTLER_NAMES` in `src/common/decorators/auth-throttle.decorator.ts:6-28,42-46` mutates runtime `SkipThrottle` metadata (`THROTTLER:SKIPauthOAuthIp`) across all 31 `@AuthThrottle(...)` handlers rather than being compile-time-only; deferred out of behavior-preserving Phase 5a into **Phase 11E**.
   - [x] Repair `test/app.e2e-spec.ts` (and `vitest.config.e2e.ts` with `unplugin-swc` + `./test/integration/setup.ts`, requiring PostgreSQL `_integration_test` and Redis `/15`) to boot Fastify with `api/v1` prefix and assert `GET /api/v1/health` (`HealthController.liveness()` at `health.controller.ts:13,20`) and `GET /api/v1/health/ready` → `200` (`TEST-01`) *(Done in PR 1)*.
 - **Import changes required:**
-  - `user.entity.ts:3`, `user-profile.interface.ts:2`, `users.service.spec.ts:11`, `oauth-auth.service.spec.ts:22` → `@common/enums/roles.enum.js`.
-  - `mail.types.ts:3`, `mail-templates.service.ts:29`, `otp.service.ts:12`, `signup.service.ts:21`, `user-security.service.ts:29`, `test/auth-http.int-spec.ts:67` → `@common/enums/otp-type.enum.js`.
-  - 7 files in `src/modules/oauth/`, `auth.service.ts:6`, `oauth-auth.service.ts`, `user-security.service.ts:21`, `test/oauth-http.int-spec.ts:29` → `@modules/oauth/enums/oauth-provider.enum.js`.
+  - [x] `user.entity.ts:3`, `user-profile.interface.ts:2`, `users.service.spec.ts:11`, `oauth-auth.service.spec.ts:22` → `@common/enums/roles.enum.js` *(Done in PR 1)*.
+  - [x] `logger.service.ts`, `log-file-writer.service.ts`, `logger.module.ts`, `auth-audit.service.ts` → `logger.types.js`; `env.schema.ts` → `@common/utils/cidr.util.js` *(Done in PR 2)*.
+  - [x] `mail.types.ts:3`, `mail-templates.service.ts:29`, `otp.service.ts:12`, `otp.service.spec.ts:8`, `signup.service.ts:21`, `auth.service.spec.ts:11`, `user-security.service.ts`, `user-security.service.spec.ts`, `test/auth-http.int-spec.ts:67` → `@common/enums/otp-type.enum.js` *(Done in PR 2)*.
+  - [x] 11 files/specs in `src/modules/oauth/` (`../enums/oauth-provider.enum.js`), `auth.service.ts:6`, `oauth-auth.service.ts`, `oauth-auth.service.spec.ts`, `user-security.service.ts`, `user-security.service.spec.ts`, `users.controller.spec.ts`, `test/oauth-http.int-spec.ts:29`, `test/oauth-repositories.int-spec.ts:3` → `oauth-provider.enum.js` *(Done in PR 2)*.
   - `auth.module.ts:7-8,40,56`, `password-management.service.ts:14`, `password-management.service.spec.ts:10`, `test/auth-http.int-spec.ts:69` → `@modules/credentials/{entities,repositories}/password-reset-token.*.js`.
   - `src/main.ts:16,19-21,24` & HTTP integration tests (`test/{auth-http,oauth-http,admin-auth-audit}.int-spec.ts`) → `@common/http/*.js`, `@modules/oauth/dev/dev-oauth-callback.hook.js`, `./config/checks/*.js`.
   - `src/modules/admin/admin.module.ts:2` → `./auth-audit/admin-auth-audit.module.js`.
@@ -348,12 +344,13 @@ src/
 ### Phase 7 — Route-Inventory Snapshot Test (Prerequisite for Phases 8 & 9)
 - **Goal:** Establish an automated contract lock over every HTTP route and its security/response metadata **before** splitting `UsersController` (Phase 8) and `AuthController` (Phase 9), guaranteeing zero route drift, guard drop, throttle drop, or status-code regression.
 - **Exact moves/renames/splits:**
-  - Create `src/app.route-inventory.spec.ts` (unit-level NestJS module bootstrap compiling `AppModule` with external DB/Redis/Queue I/O mocked as in `src/modules/auth/auth.module.spec.ts`, or `test/route-inventory.int-spec.ts`) using `DiscoveryService`, `MetadataScanner`, and `Reflector` to snapshot a sorted table of every registered controller handler:
-    - `method` (`GET`/`POST`/`PATCH`/`DELETE`), full `path` (`/${API_PREFIX}/...`), `httpCode`, `isPublic` (`PUBLIC_KEY`), `roles` (`Roles`), controller/handler `guards` (`GUARDS_METADATA`), `authThrottle` (`AUTH_THROTTLE_KEY`), `responseMessage`, and `skipResponseWrap`.
+  - Create `src/app.route-inventory.spec.ts` as a pure, fast unit test that **imports the controller classes directly (`AuthController`, `UsersController`, `SessionsController`, `HealthController`, `AdminAuthAuditController` — updated to the split controller arrays in Phases 8 & 9) and reads decorator metadata directly via `Reflect.getMetadata` / `Reflect.getMetadataKeys` over each controller class and `ControllerClass.prototype` methods WITHOUT bootstrapping `AppModule` or `Test.createTestingModule`** (zero DB/Redis/Queue mocks or DI container setup).
+  - Snapshot a sorted table of every registered controller handler's metadata:
+    - `method` (`METHOD_METADATA`), full `path` (`/${API_PREFIX}/...` joined from class + handler `PATH_METADATA`), `httpCode` (`HTTP_CODE_METADATA`), `isPublic` (`PUBLIC_KEY`), `roles` (`Roles`), controller/handler `guards` (`GUARDS_METADATA`), `authThrottle` (`AUTH_THROTTLE_KEY`), **all `THROTTLER:SKIP*` metadata keys (`Reflect.getMetadataKeys` matching `/^THROTTLER:SKIP/` on both controller class and handler)**, `responseMessage`, and `skipResponseWrap`.
 - **Import changes required:** None in `src/` production code.
-- **Risk level & what could break:** **Low.** Pure test addition; catches any accidental route/decorator mismatch immediately during Phases 8 and 9.
-- **Tests to run & move:** Run `npm run lint && npm test` (or `npm run test:integration` if placed in `test/`).
-- **Acceptance criteria:** Route inventory covers all `37` (UNVERIFIED — verify exact count on first run) mounted handlers across `AuthController`, `UsersController`, `SessionsController`, `HealthController`, and `AdminAuthAuditController` and fails CI if any route path, HTTP method, guard, role, throttle profile, or response metadata changes unintentionally.
+- **Risk level & what could break:** **Low.** Pure `Reflect` unit test; catches any accidental route, guard, or `SkipThrottle` metadata mismatch immediately during Phases 8 and 9.
+- **Tests to run & move:** Run `npm run lint && npm test`.
+- **Acceptance criteria:** Route inventory reads metadata directly via `Reflect` (no `AppModule` bootstrap), covers all `37` (UNVERIFIED — verify exact count on first run) mounted handlers across `AuthController`, `UsersController`, `SessionsController`, `HealthController`, and `AdminAuthAuditController`, includes `THROTTLER:SKIP*` keys, and fails CI if any route path, HTTP method, guard, role, throttle/skip-throttle metadata, or response metadata changes unintentionally.
 - **Rollback notes:** Delete the test file.
 - **Behavior-preserving:** **YES**
 
@@ -362,7 +359,7 @@ src/
 ### Phase 8 — Split `UsersModule` → Extract `AccountSecurityModule`
 - **Goal:** Break the `UsersModule` coupling hub (H1): decouple core user profile/repository access from TOTP, Email Change, OAuth Link/Unlink, and Account Deletion.
 - **Resolved ownership decisions (verified against codebase):**
-  - **`UsersService.setStatus` callers:** Verified via repo-wide grep — zero production callers; only `src/modules/users/users.service.spec.ts:316` (`UserStatus.DELETED`) and `test/auth-signup.int-spec.ts:672` (`UserStatus.SUSPENDED`). Keep `UsersService.setStatus(userId, status: UserStatus.ACTIVE | UserStatus.SUSPENDED)` in `UsersModule` (requires only `UserRepository`, `SessionsService`, `AuthAuditService`, `TransactionService`), and move `setStatus(DELETED)` system soft-delete cleanup alongside `deleteAccount` into `AccountDeletionService` inside `AccountSecurityModule`.
+  - **`UsersService.setStatus` (`src/modules/users/users.service.ts:254-339`) is dead production code — DELETE in Phase 8:** Verified via repo-wide grep that `setStatus` has **`0` production callers** in `src/` and only **`2` test sites**: `src/modules/users/users.service.spec.ts:316` (`UserStatus.DELETED`) and a test-fixture setup call in `test/auth-signup.int-spec.ts:672` (`UserStatus.SUSPENDED`). **Decision: Delete `UsersService.setStatus` completely in Phase 8** rather than keeping or splitting dead code. Remove its unit test in `users.service.spec.ts:315`, replace the fixture setup in `test/auth-signup.int-spec.ts:672` with a direct `dataSource.getRepository(UserEntity).update(userId, { status: UserStatus.SUSPENDED })` update, and extract only `UsersService.deleteAccount` (`lines 98-184`) into `AccountDeletionService` inside `AccountSecurityModule`.
   - **`LegacyTwoFactorResetNotifier` home:** Move `src/modules/users/services/legacy-two-factor-reset-notifier.service.ts` (+ `.spec.ts`) into `src/modules/account-security/services/` (only referenced by `users.module.ts:16,36`, its spec, and `test/migrations.migration.int-spec.ts:14,302,307`). This removes `MailModule` from `UsersModule` unconditionally. *(If Open Question #7 approves deletion instead, remove it directly.)*
   - **`change-password` stays in `AuthModule`** (see Section 5 rule #6).
   - **`UserRepository` stays private to `UsersModule`:** `UsersService` exposes narrow transactional helpers (`updateEmailInTransaction`, `setTwoFactorEnabledInTransaction`, `markDeletedInTransaction`) for `AccountSecurityModule`.
@@ -372,7 +369,7 @@ src/
     - `email-change.service.ts` (`requestEmailChange`, `resendEmailChange`, `confirmEmailChange`)
     - `two-factor-settings.service.ts` (`requestTotpEnrollment`, `confirmTotpEnrollment`, `disableTotp`, `getRecoveryCodesStatus`, `regenerateRecoveryCodes`)
     - `linked-accounts.service.ts` (`listLinkedAccounts`, `startOAuthLink`, `unlinkOAuthAccount`)
-  - Extract `UsersService.deleteAccount` (`src/modules/users/users.service.ts:98-184`) and `setStatus(DELETED)` (`lines 255-298`) → `src/modules/account-security/services/account-deletion.service.ts`.
+  - Extract `UsersService.deleteAccount` (`src/modules/users/users.service.ts:98-184`) → `src/modules/account-security/services/account-deletion.service.ts`, and delete dead `UsersService.setStatus` (`lines 254-339`).
   - Move `src/modules/users/services/legacy-two-factor-reset-notifier.service.ts` → `src/modules/account-security/services/legacy-two-factor-reset-notifier.service.ts`.
   - Split `src/modules/users/users.controller.ts` (14 routes):
     - `UsersController` (`@Controller('users')`) retains `GET /users/me`, `PATCH /users/me`.
@@ -384,7 +381,7 @@ src/
   - `test/migrations.migration.int-spec.ts:14`: update `LegacyTwoFactorResetNotifier` import path to `../src/modules/account-security/services/legacy-two-factor-reset-notifier.service.js`.
   - `src/modules/account-security/**`: call `UsersService` transactional helpers instead of `UserRepository`.
 - **Risk level & what could break:** **Medium-High.** Fastify v5 route registration across `UsersController` and `AccountDeletionController` (both `@Controller('users')`, distinct methods `GET/PATCH me` vs `DELETE me` — verified by Phase 7 route-inventory snapshot); lock ordering (`lockUserSessions` before `users` row updates) and transaction boundaries must remain identical.
-- **Tests to run & move:** Split `src/modules/users/services/user-security.service.spec.ts` into co-located specs under `src/modules/account-security/services/`; move `legacy-two-factor-reset-notifier.service.spec.ts`; move the `setStatus(DELETED)` test from `users.service.spec.ts:315` into `account-deletion.service.spec.ts`; update `users.controller.spec.ts`. Run Phase 7 route-inventory snapshot test + full gate (`build`, `lint`, `test`, `test:integration`, `test:migrations`).
+- **Tests to run & move:** Split `src/modules/users/services/user-security.service.spec.ts` into co-located specs under `src/modules/account-security/services/`; move `legacy-two-factor-reset-notifier.service.spec.ts`; remove the dead `setStatus` unit test from `users.service.spec.ts:315` and replace the `setStatus(SUSPENDED)` fixture call in `test/auth-signup.int-spec.ts:672` with a direct `UserEntity` repository update; update `users.controller.spec.ts`. Run Phase 7 route-inventory snapshot test + full gate (`build`, `lint`, `test`, `test:integration`, `test:migrations`).
 - **Acceptance criteria:** Phase 7 route-inventory snapshot passes with **0 diff**; `UsersModule` drops `OtpModule`, `OAuthModule`, `TotpModule`, `MailModule`, `CryptoModule`; no service under `account-security/` exceeds 350 lines or 10 constructor deps; `test/auth-http.int-spec.ts` and `test/oauth-http.int-spec.ts` pass unmodified.
 - **Rollback notes:** Revert PR; zero DB or API contract changes.
 - **Behavior-preserving:** **YES**
@@ -403,14 +400,14 @@ src/
   - Split `src/modules/auth/services/login.service.ts` (644 lines, 14 deps) into:
     - `src/modules/auth/services/password-login.service.ts` (`onModuleInit`, `login`, `startLoginChallenge`, `verifyDummyPassword`, `rehashPassword`)
     - `src/modules/auth/services/login-verification.service.ts` (`verifyLogin`, `verifyLoginRecovery`, `completeChallengeLogin`, `enqueueRecoveryNoticeSafe`, `invalidChallenge`)
-    - **Shared internal helper:** `src/modules/auth/services/login-session.helper.ts` (`@Injectable()`, non-exported — owns `issueLoginSession` [`login.service.ts:505-592`], `userAgentHash` [`line 641`], and `invalidLogin` [`line 634`], injected by both `PasswordLoginService` and `LoginVerificationService`)
+    - **Shared internal service:** `src/modules/auth/services/login-session.service.ts` (`LoginSessionService` — `@Injectable()`, non-exported — owns `issueLoginSession` [`login.service.ts:505-592`], `userAgentHash` [`line 641`], and `invalidLogin` [`line 634`], injected by both `PasswordLoginService` and `LoginVerificationService`)
   - Split `src/modules/auth/services/oauth-auth.service.ts` (970 lines, 15 deps) into:
     - `src/modules/auth/services/oauth-browser.service.ts` (`authorize`, `callback`, `completeLinkCallback`, `completeLoginCallback`, `resolveOrProvisionLoginUser`, `enqueueOAuthLinkedNoticeSafe`, `toCreateUserGeo`, redirect/OIDC error helpers)
     - `src/modules/auth/services/oauth-exchange.service.ts` (`exchange` + handoff claim/challenge/session issuance)
-    - **Shared internal helper:** `src/modules/auth/services/oauth-auth-shared.helper.ts` (pure/injectable helper, non-exported — owns `emitOAuthLoginFailed` [`oauth-auth.service.ts:941-965`], `userAgentHash` [`line 967`], `invalidCredentials` [`line 934`], and `invalidOAuthState` [`line 927`], shared by `OAuthBrowserService` and `OAuthExchangeService`)
+    - **Shared internal service:** `src/modules/auth/services/oauth-auth-shared.service.ts` (`OAuthAuthSharedService` — `@Injectable()`, non-exported — owns `emitOAuthLoginFailed` [`oauth-auth.service.ts:941-965`], `userAgentHash` [`line 967`], `invalidCredentials` [`line 934`], and `invalidOAuthState` [`line 927`], injected by both `OAuthBrowserService` and `OAuthExchangeService`)
   - Retain `AuthService` (`src/modules/auth/auth.service.ts`) as a thin backward-compatible facade exported by `AuthModule` (still used by `test/auth-signup.int-spec.ts`), delegating to the split services.
 - **Import changes required:**
-  - `src/modules/auth/auth.module.ts`: register the 5 controllers, split services, `LoginSessionHelper`, and `OAuthAuthSharedHelper` (internal providers, not exported).
+  - `src/modules/auth/auth.module.ts`: register the 5 controllers, split services, `LoginSessionService`, and `OAuthAuthSharedService` (internal providers, not exported).
   - `src/modules/auth/auth.service.ts`: delegate to `PasswordLoginService`, `LoginVerificationService`, `OAuthBrowserService`, `OAuthExchangeService`.
 - **Risk level & what could break:** **Medium.** Fastify route registration across sibling `@Controller('auth')` controllers (verified by Phase 7 route-inventory snapshot); `PasswordLoginService.onModuleInit()` must remain registered as a provider so eager dummy Argon2 hash creation still runs at startup; `CookieCsrfGuard` inspects `request.url`, which is unchanged.
 - **Tests to run & move:** Split `auth.controller.spec.ts`, `auth.service.login.spec.ts`, and `oauth-auth.service.spec.ts` to match split classes; keep `test/auth-http.int-spec.ts`, `test/auth-signup.int-spec.ts`, `test/oauth-http.int-spec.ts`, `test/admin-auth-audit.int-spec.ts` unmodified. Run Phase 7 route-inventory snapshot + full gate.
@@ -423,12 +420,13 @@ src/
 ### Phase 10 — Module Boundary Enforcement (Option B — No Barrels + CI Gate)
 - **Goal:** Eliminate cross-module imports of private `helpers/` and enforce Option B path-based boundaries in CI without adding `index.ts` barrel files (H6, Section 8).
 - **Exact moves/renames/splits:**
-  - Remove the **3** cross-module imports of `@modules/totp/helpers/second-factor-step-up.helper.js` (`account-deletion.service.ts`, `email-change.service.ts` / `linked-accounts.service.ts`, `password-management.service.ts`):
-    - Move `verifySecondFactorStepUp(...)` into `TotpService.verifySecondFactorStepUp(...)` (`src/modules/totp/services/totp.service.ts`).
-    - Move pure DTO assertion `assertSecondFactorPresent(...)` into `src/common/decorators/validations/second-factor.decorator.ts` (next to `@ValidateSecondFactor()`).
+  - **Step 1 (1-hour prerequisite spike):** Confirm `dependency-cruiser` parses `src/` cleanly under `typescript@^6.0.2` (resolving the `missing-typescript-transpiler` warning in Appendix §3 via `.dependency-cruiser.cjs`, or falling back to `oxlint` `import/no-restricted-paths` if `dependency-cruiser` is incompatible with TypeScript 6) **before** authoring the boundary ruleset.
+  - **Verified inspection of `src/modules/totp/helpers/second-factor-step-up.helper.ts:1-38`** (resolving the **3** cross-module `helpers/` imports in `account-deletion.service.ts`, `email-change.service.ts` / `linked-accounts.service.ts`, and `password-management.service.ts`):
+    - `assertSecondFactorPresent(...)` (`lines 10-16`) **is pure** (depends only on `AppException.validationError`) → move into `src/common/decorators/validations/second-factor.decorator.ts` (next to `@ValidateSecondFactor()`).
+    - `verifySecondFactorStepUp(...)` (`lines 18-38`) **is NOT pure** — it takes `totpService: TotpService` and optional TypeORM `manager?: EntityManager` and executes stateful Redis lockout checks + DB recovery-code mutations via `totpService.verifyUserTotp(params.userId, totpCode, manager)` (`line 30`) and `totpService.consumeRecoveryCode(params.userId, recoveryCode, manager)` (`lines 35-37`). Because of these domain dependencies, it **cannot** live in `src/common/` and instead moves onto `TotpService.verifySecondFactorStepUp(...)` (`src/modules/totp/services/totp.service.ts`).
     - Delete `src/modules/totp/helpers/second-factor-step-up.helper.ts`.
   - Keep exported repositories (`UserCredentialRepository`, `UserOAuthAccountRepository`, `PasswordResetTokenRepository`, `AuthAuditLogRepository`) explicitly permitted across module boundaries (no boilerplate pass-through wrappers).
-  - Add CI boundary script `check:deps` running `madge --circular` + Option B `dependency-cruiser` ruleset (Section 8.2).
+  - Add CI boundary script `check:deps` running `madge --circular` + the Option B ruleset in a **single config file (`.dependency-cruiser.cjs`)** using an **explicit path deny-list** for unexported internals (since `dependency-cruiser` inspects file imports and cannot read NestJS `@Module({ exports })` metadata; Section 8.2).
 - **Import changes required:**
   - `password-management.service.ts`, `account-deletion.service.ts`, `email-change.service.ts`, `linked-accounts.service.ts` → import `assertSecondFactorPresent` from `@common/decorators/validations/second-factor.decorator.js` and call `this.totpService.verifySecondFactorStepUp(...)`.
 - **Risk level & what could break:** **Low.** Pure method relocation + static CI check; update mocks in affected unit specs to include `totpService.verifySecondFactorStepUp`.
@@ -489,16 +487,18 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
 | Order | PR | Phase | Status | Behavior-preserving | Scope |
 |---|---|---|---|---|---|
 | **PR 1** | Dead `isTrustedProxyIp`, empty `health/enums/` dir, `UserRole` alias removal, `test/app.e2e-spec.ts` + `vitest.config.e2e.ts` (`THROTTLER_NAMES` deferred to Phase 11E per pre-check) | Phase 5a | **Done (`refactor/phase-5a-hygiene`)** | YES | H4 (partial), H5 (partial), H16 (`TEST-01`) |
-| **PR 2** | Break 2 circular imports (`logger.types.ts`, `cidr.util.ts`) + fix `OTPTypeEnum` & `OAuthProvider` layer inversions | Phase 5b | Pending | YES | H11, H12, H13 |
+| **PR 2** | Break 2 circular imports (`logger.types.ts`, `cidr.util.ts`) + fix `OTPTypeEnum` & `OAuthProvider` layer inversions | Phase 5b | **Done (`refactor/phase-5b-cycles-layers`)** | YES | H11, H12, H13 |
 | **PR 3** | File relocations & layout normalization (`password-reset-token` → `credentials/`, hooks → `common/http/` + `oauth/dev/`, `config/checks/` + `package.json` `check:deploy-config` path update, `admin/auth-audit/dtos/`, remove inert global `CacheInterceptor`) | Phase 5c | Pending | YES | H4, H5, H9, H14 |
 | **PR 4** | Redis Lua loader generalization, domain `.lua` relocation (`auth`/`otp`/`totp`), `AuthStateService` + spec → `SessionsModule` (exported; `AppModule` imports `SessionsModule`) | Phase 6 | Pending | YES | H2, H4 |
-| **PR 5** | Route-inventory snapshot test (method, path, guards, roles, throttles, response metadata) | Phase 7 | Pending | YES | Prerequisite gate for Phases 8–9 |
-| **PR 6** | Extract `AccountSecurityModule` from `UsersModule` (split `UserSecurityService`, `deleteAccount`, `setStatus(DELETED)`, move `LegacyTwoFactorResetNotifier`) | Phase 8 | Pending | YES | H1 |
-| **PR 7** | Split `AuthController` (5 controllers, keeping `change-password` in `PasswordAuthController`) + decompose `OAuthAuthService` and `LoginService` with shared internal helpers | Phase 9 | Pending | YES | H3 |
-| **PR 8** | Remove cross-module `helpers/` imports + add Option B CI boundary gate (`check:deps`) | Phase 10 | Pending | YES | H6 |
+| **PR 5** | Route-inventory snapshot test via direct `Reflect` metadata (method, path, guards, roles, throttles, `THROTTLER:SKIP*`, response metadata; no `AppModule` bootstrap) | Phase 7 | Pending | YES | Prerequisite gate for Phases 8–9 |
+| **PR 6** | Extract `AccountSecurityModule` from `UsersModule` (split `UserSecurityService`, extract `deleteAccount`, delete dead `UsersService.setStatus`, move `LegacyTwoFactorResetNotifier`) | Phase 8 | Pending | YES | H1 |
+| **PR 7** | Split `AuthController` (5 controllers, keeping `change-password` in `PasswordAuthController`) + decompose `OAuthAuthService` and `LoginService` with shared internal services (`LoginSessionService`, `OAuthAuthSharedService`) | Phase 9 | Pending | YES | H3 |
+| **PR 8** | 1-hour TS 6 compatibility spike + remove cross-module `helpers/` imports + add Option B explicit deny-list CI boundary gate (`check:deps` in `.dependency-cruiser.cjs`) | Phase 10 | Pending | YES | H6 |
 | **PR 9** | Document Redis failure policy matrix in `docs/auth-plan.md` | Phase 11B (doc) | Pending | YES | H8 |
 | **PR 10** | Critical failure audit durability + `LOGIN_LOCKED` deduplication | Phase 11A | Pending | **NO** | H7 |
-| **PR 11** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) + PG `57014` → `504` + `THROTTLER_NAMES` (`authOAuthIp`) sync | Phase 11C–E | Pending | **NO** | H15, H16 |
+| **PR 11** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) | Phase 11C | Pending | **NO** | H15 |
+| **PR 12** | PostgreSQL `statement_timeout` (`57014`) → `504 GATEWAY_TIMEOUT` mapping in `AllExceptionFilter` | Phase 11D | Pending | **NO** | H16 |
+| **PR 13** | `THROTTLER_NAMES` (`authOAuthIp`) runtime `SkipThrottle` sync & compile-time typing | Phase 11E | Pending | **NO** | H16 |
 
 ---
 
@@ -515,20 +515,21 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
   - `listeners/` (e.g. `AuthAuditListener`)
   - `lua/` (domain Lua scripts)
   - `helpers/` (internal helper modules)
-  - **Unexported `services/`** (`AuditContextEnricher`, `AuditMetadataSanitizer`, `AuthAuditMaintenanceService`, `SessionRevocationWriter`, `SessionMaintenanceService`, `TotpCryptoService`, `LoginAttemptService`, `LoginChallengeService`, `AuthSessionIssuer`, `LoginSessionHelper`, `OAuthAuthSharedHelper`, `PasswordLoginService`, `LoginVerificationService`, `OAuthBrowserService`, `OAuthExchangeService`)
+  - **Unexported `services/`** (`AuditContextEnricher`, `AuditMetadataSanitizer`, `AuthAuditMaintenanceService`, `SessionRevocationWriter`, `SessionMaintenanceService`, `TotpCryptoService`, `LoginAttemptService`, `LoginChallengeService`, `AuthSessionIssuer`, `LoginSessionService`, `OAuthAuthSharedService`, `PasswordLoginService`, `LoginVerificationService`, `OAuthBrowserService`, `OAuthExchangeService`)
   - Unexported repositories (e.g. `UserRepository`, `SessionRepository`, `UserTotpCredentialRepository`, `UserRecoveryCodeRepository`)
 
 ### 8.2 CI check design (`madge` + `dependency-cruiser`)
 1. **Cycle gate (works today with zero config):**
    - `npx madge --circular --extensions ts --ts-config tsconfig.json src` — must exit `0` (`0` circular dependencies).
 2. **Layer & boundary gate (`dependency-cruiser`):**
-   - **Verified runtime caveat (Appendix §3):** Running `npx dependency-cruiser --no-config` reported `missing-typescript-transpiler` (`0 modules cruised`) against `typescript@^6.0.2` (`package.json:91`), and `--parser` is not a CLI flag in that version. Before wiring into CI in Phase 10, verify a minimal `.dependency-cruiser.cjs` with `options.tsPreCompilationDeps` / SWC transpiler (or fall back to `oxlint` `import/no-restricted-paths` if `dependency-cruiser` does not yet support TS 6).
-   - **Proposed Option B ruleset:**
+   - **Verified runtime caveat & Phase 10 spike (Appendix §3):** Running `npx dependency-cruiser --no-config` reported `missing-typescript-transpiler` (`0 modules cruised`) against `typescript@^6.0.2` (`package.json:91`), and `--parser` is not a CLI flag in that version. Phase 10 starts with a **timeboxed 1-hour spike** confirming `dependency-cruiser` works with TypeScript 6 via `.dependency-cruiser.cjs` (or falling back to `oxlint` `import/no-restricted-paths` if incompatible) before authoring rules.
+   - **Explicit path deny-list in one config file (`.dependency-cruiser.cjs`):** Because `dependency-cruiser` analyzes static file imports and **cannot inspect NestJS `@Module({ exports })` decorator metadata**, cross-module boundary enforcement is maintained as an **explicit path deny-list in a single config file (`.dependency-cruiser.cjs`)** rather than dynamic export introspection.
+   - **Proposed Option B ruleset (all in `.dependency-cruiser.cjs`):**
      1. `no-circular`: zero circular dependencies in `src/`.
      2. `no-common-to-modules`: `src/common/**` must not import `src/modules/**` or `src/infrastructure/**` (allowlisting `all-exception.filter.ts` → `RedisUnavailableError`, or relocating `RedisUnavailableError` to `src/common/exceptions/`).
      3. `no-infra-to-modules`: `src/infrastructure/**` must not import `src/modules/**`.
      4. `no-leaf-to-orchestrator`: `src/modules/(credentials|otp|totp|oauth|audit|sessions|users)/**` must not import `src/modules/(auth|account-security|admin)/**`.
-     5. `no-cross-module-internals`: `src/modules/([^/]+)/**` must not import `src/modules/(?!$1/)(?:[^/]+)/(listeners|lua|helpers)/` or any unexported service/repository path (explicitly allowlisting exported `repositories/`, exported `services/`, `dtos/`, `enums/`, `interfaces/`, `constants/`, `entities/`).
+     5. `no-cross-module-internals`: explicit path deny-list forbidding `src/modules/([^/]+)/**` from importing another module's `listeners/`, `lua/`, `helpers/`, or any unexported service/repository file path listed in Section 8.1 (while permitting `*.module.ts`, exported `services/`, exported `repositories/`, `dtos/`, `enums/`, `interfaces/`, `constants/`, and `entities/`).
 
 ---
 
@@ -551,13 +552,13 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
 Get-ChildItem -Path src -Recurse -Filter "*.module.ts" | Measure-Object
 Get-ChildItem -Path src -Recurse -Directory | Where-Object { (Get-ChildItem $_.FullName -Force | Measure-Object).Count -eq 0 }
 ```
-- **Result:** `25` NestJS modules; `2` empty directories (`src/modules/auth/lua`, `src/modules/health/enums`).
+- **Result (baseline before PR 1):** `25` NestJS modules; `2` empty directories (`src/modules/auth/lua`, `src/modules/health/enums` — `src/modules/health/enums` deleted in PR 1; `src/modules/auth/enums` deleted after `OAuthProvider` move in PR 2).
 
 ### 2. Circular dependency check (`madge`)
 ```powershell
 npx --yes madge --circular --extensions ts --ts-config tsconfig.json src
 ```
-- **Result:** Processed `324` files (`7.7s`); **`2` circular dependencies found**:
+- **Result (baseline before PR 2):** Processed `324` files (`7.7s`); **`2` circular dependencies found** (both resolved in PR 2 → **`0` circular dependencies** after PR 2):
   1. `common/logger/logger.service.ts > common/logger/log-file-writer.service.ts`
   2. `config/env.schema.ts > config/fastify-trust-proxy.ts`
 

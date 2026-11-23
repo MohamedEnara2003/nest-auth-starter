@@ -9,7 +9,7 @@ import type { EnvConfig } from '@config/env.schema.js';
 import type { CookieService } from '@infrastructure/cookies/cookie.service.js';
 import type { TransactionService } from '@infrastructure/database/transaction.service.js';
 import type { MailProducer } from '@infrastructure/mail/mail.producer.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import type { AuthSessionIssuer } from '@modules/auth/services/auth-session-issuer.service.js';
 import type { LoginChallengeService } from '@modules/auth/services/login-challenge.service.js';
 import type { UserOAuthAccountRepository } from '@modules/oauth/repositories/user-oauth-account.repository.js';

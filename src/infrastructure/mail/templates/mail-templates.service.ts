@@ -26,7 +26,7 @@ import {
   SupportedLanguage,
 } from '@common/types/i18n.type.js';
 import { ConfigService } from '@nestjs/config';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 
 @Injectable()
 export class MailTemplatesService {

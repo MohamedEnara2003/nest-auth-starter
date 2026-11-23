@@ -7,7 +7,7 @@ import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import type {
   ClaimedOAuthHandoff,
   ClaimedOAuthTxState,

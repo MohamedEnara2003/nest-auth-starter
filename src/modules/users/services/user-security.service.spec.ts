@@ -7,14 +7,14 @@ import { PepperService } from '@infrastructure/crypto/services/pepper.service.js
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
 import { CredentialVerificationService } from '@modules/credentials/services/credential-verification.service.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import { UserOAuthAccountRepository } from '@modules/oauth/repositories/user-oauth-account.repository.js';
 import { GoogleOidcClientService } from '@modules/oauth/services/google-oidc-client.service.js';
 import { OAuthAccountService } from '@modules/oauth/services/oauth-account.service.js';
 import { OAuthStateService } from '@modules/oauth/services/oauth-state.service.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
 import { OtpService } from '@modules/otp/otp.service.js';
 import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
 import { SessionsService } from '@modules/sessions/sessions.service.js';

@@ -2,7 +2,7 @@ import { Check, Column, Entity, JoinColumn, ManyToOne, Unique } from 'typeorm';
 import { AbstractEntity } from '@infrastructure/database/data-access/abstract.entity.js';
 import { enumCheck } from '@infrastructure/database/data-access/enum-check.js';
 import { UserEntity } from '@modules/users/entities/user.entity.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 
 @Entity({ name: 'user_oauth_accounts' })
 @Unique('user_oauth_accounts_provider_subject_uq', [

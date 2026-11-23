@@ -18,7 +18,7 @@ import { loadLuaScript } from '@infrastructure/redis/lua/lua-script.js';
 import { AuthSessionIssuer } from '@modules/auth/services/auth-session-issuer.service.js';
 import { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
 import { CompleteSignupDto } from '@modules/auth/dtos/signup.dto.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { OtpService } from '@modules/otp/otp.service.js';
 import { UsersService } from '@modules/users/users.service.js';
 import { AuthAuditEventType } from '@modules/audit/enums/auth-audit-event-type.enum.js';

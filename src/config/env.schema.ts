@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { API_PREFIX } from '@common/constants/api.constants.js';
-import { isValidCidr } from './fastify-trust-proxy.js';
+import { isValidCidr } from '@common/utils/cidr.util.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants                                                                 */

@@ -4,7 +4,7 @@ import type { PepperService } from '@infrastructure/crypto/services/pepper.servi
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import { OAuthStateService } from './oauth-state.service.js';
 
 describe('OAuthStateService', () => {

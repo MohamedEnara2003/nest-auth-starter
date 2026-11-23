@@ -3,7 +3,7 @@ import type { IGeoInfo } from '@common/types/geo.model.js';
 import { Injectable } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { OAuthExchangeDto } from '@modules/oauth/dtos/oauth-exchange.dto.js';
-import type { OAuthProvider } from './enums/auth-provider.enum.js';
+import type { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import { CompleteSignupDto } from './dtos/signup.dto.js';
 import { LoginDto } from './dtos/login.dto.js';
 import { LoginService } from './services/login.service.js';

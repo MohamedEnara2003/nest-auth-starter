@@ -1,4 +1,3 @@
-import { Address4, Address6 } from 'ip-address';
 import type { FastifyServerOptions } from 'fastify';
 import type { EnvConfig } from './env.schema.js';
 
@@ -6,20 +5,6 @@ type ProxyTrustConfig = Pick<
   EnvConfig,
   'NODE_ENV' | 'TRUST_PROXY_CIDRS' | 'TRUST_PROXY_HOPS'
 >;
-
-export function isValidCidr(value: string): boolean {
-  const [address, prefix, ...extra] = value.trim().split('/');
-  if (!address || extra.length > 0) return false;
-
-  const isIpv6 = address.includes(':');
-  if (!(isIpv6 ? Address6.isValid(address) : Address4.isValid(address))) {
-    return false;
-  }
-  if (prefix === undefined) return true;
-  if (!/^(0|[1-9]\d*)$/.test(prefix)) return false;
-
-  return Number(prefix) <= (isIpv6 ? 128 : 32);
-}
 
 export function resolveFastifyTrustProxy(
   env: ProxyTrustConfig,

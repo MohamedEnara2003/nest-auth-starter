@@ -1,10 +1,7 @@
 import { Module, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  APP_LOGGER_OPTIONS,
-  AppLogger,
-  type AppLoggerOptions,
-} from './logger.service.js';
+import { APP_LOGGER_OPTIONS, AppLogger } from './logger.service.js';
+import type { AppLoggerOptions } from './logger.types.js';
 import { LogFileWriter } from './log-file-writer.service.js';
 
 @Module({

@@ -64,7 +64,7 @@ import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
 import type { LuaScript } from '@infrastructure/redis/lua/lua-script.js';
 import { installAuthNoStoreHook } from '@common/utils/auth-no-store.hook.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { OtpService } from '@modules/otp/otp.service.js';
 import { PasswordResetTokenEntity } from '@modules/auth/entities/password-reset-token.entity.js';
 import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import type { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import type { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import type { UserOAuthAccountEntity } from '../entities/user-oauth-account.entity.js';
 import type { LinkedAccountView } from '../interfaces/oauth.interface.js';
 import { UserOAuthAccountRepository } from '../repositories/user-oauth-account.repository.js';

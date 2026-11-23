@@ -1,7 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AppLoggerOptions } from './logger.service.js';
+import type { AppLoggerOptions } from './logger.types.js';
 
 @Injectable()
 export class LogFileWriter implements OnModuleDestroy {

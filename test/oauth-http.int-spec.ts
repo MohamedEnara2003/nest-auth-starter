@@ -26,7 +26,7 @@ import { CustomJwtService } from '@infrastructure/jwt/custom-jwt.service.js';
 import { MailJobName } from '@infrastructure/mail/types/mail.types.js';
 import { QUEUE_NAMES } from '@infrastructure/queue/queue.constants.js';
 import { REDIS_CLIENT } from '@infrastructure/redis/constants/redis.constants.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';
 import { UserOAuthAccountEntity } from '@modules/oauth/entities/user-oauth-account.entity.js';
 import { GoogleOidcClientService } from '@modules/oauth/services/google-oidc-client.service.js';

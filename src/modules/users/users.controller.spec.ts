@@ -1,6 +1,6 @@
 import type { FastifyReply } from 'fastify';
 import { CookieService } from '@infrastructure/cookies/cookie.service.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
 import { UserSecurityService } from './services/user-security.service.js';

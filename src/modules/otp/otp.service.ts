@@ -9,7 +9,8 @@ import { PepperService } from '@infrastructure/crypto/services/pepper.service.js
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
-import { OTPTypeEnum, RequestScriptStatus, VerifyScriptStatus } from './enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
+import { RequestScriptStatus, VerifyScriptStatus } from './enums/otp.enum.js';
 import { OTP_SCRIPTS } from './otp.scripts.js';
 import type { I18nPath } from '@common/i18n/generated/i18n.generated.js';
 import { OtpKeys, OtpRequestResult } from './interfaces/otp.interface.js';

@@ -1,6 +1,6 @@
 import { DataSource, QueryFailedError } from 'typeorm';
 import { getDataSourceOptions } from '../src/infrastructure/database/data-source.js';
-import { OAuthProvider } from '../src/modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../src/modules/oauth/enums/oauth-provider.enum.js';
 import { UserCredentialEntity } from '../src/modules/credentials/entities/user-credential.entity.js';
 import { UserCredentialRepository } from '../src/modules/credentials/repositories/user-credential.repository.js';
 import { UserOAuthAccountEntity } from '../src/modules/oauth/entities/user-oauth-account.entity.js';

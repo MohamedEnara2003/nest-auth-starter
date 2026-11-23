@@ -14,7 +14,7 @@ import { CookieService } from '@infrastructure/cookies/cookie.service.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { hashMailRecipient } from '@infrastructure/mail/utils/mail-recipient-hash.util.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import type { LoginResult } from '@modules/auth/interfaces/login.interface.js';
 import { AuthSessionIssuer } from '@modules/auth/services/auth-session-issuer.service.js';
 import { LoginChallengeService } from '@modules/auth/services/login-challenge.service.js';

@@ -1,5 +1,5 @@
 import type { SupportedLanguage } from '@common/types/i18n.type.js';
-import type { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import type { OAuthProvider } from '../enums/oauth-provider.enum.js';
 
 export type OAuthTxMode = 'login' | 'link';
 

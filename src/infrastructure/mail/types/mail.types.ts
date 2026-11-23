@@ -1,6 +1,6 @@
 // types/mail.types.ts
 import { SupportedLanguage } from '@common/types/i18n.type.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 
 export const MAIL_PROVIDER = Symbol('MAIL_PROVIDER');
 

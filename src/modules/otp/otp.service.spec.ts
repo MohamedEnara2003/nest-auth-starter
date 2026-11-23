@@ -5,7 +5,7 @@ import type { CacheService } from '@infrastructure/redis/services/cache.service.
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { OtpService } from './otp.service.js';
-import { OTPTypeEnum } from './enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { OTP_SCRIPTS } from './otp.scripts.js';
 
 describe('OtpService', () => {

@@ -1,5 +1,5 @@
 import type { EntityManager, Repository } from 'typeorm';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import { UserOAuthAccountEntity } from '../entities/user-oauth-account.entity.js';
 import { UserOAuthAccountRepository } from './user-oauth-account.repository.js';
 

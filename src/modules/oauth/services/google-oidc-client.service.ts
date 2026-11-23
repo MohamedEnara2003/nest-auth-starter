@@ -6,7 +6,7 @@ import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { AppLogger } from '@common/logger/logger.service.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
 import type { EnvConfig } from '@config/env.schema.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import {
   GOOGLE_OIDC_CLIENT_OPTIONS,
   GOOGLE_OIDC_ISSUER_URL,

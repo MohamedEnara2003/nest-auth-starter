@@ -3,7 +3,7 @@ import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import type { AppLogger } from '@common/logger/logger.service.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
 import type { EnvConfig } from '@config/env.schema.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OAuthProvider } from '../enums/oauth-provider.enum.js';
 import { MockOidcProvider } from '../../../../test/helpers/mock-oidc-provider.js';
 import { GoogleOidcClientService } from './google-oidc-client.service.js';
 

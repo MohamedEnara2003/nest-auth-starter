@@ -8,24 +8,13 @@ import {
 import { INQUIRER } from '@nestjs/core';
 import { redactString, redactValue } from '../utils/redact.util.js';
 import { LogFileWriter } from './log-file-writer.service.js';
+import type {
+  AppLoggerOptions,
+  LogContext,
+  LogLevel,
+} from './logger.types.js';
 
 export const APP_LOGGER_OPTIONS = Symbol('APP_LOGGER_OPTIONS');
-
-export interface LogContext {
-  requestId?: string;
-  actorId?: string;
-  targetId?: string;
-  role?: string;
-  outcome?: 'success' | 'failure' | 'error';
-  [key: string]: unknown;
-}
-
-export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'verbose';
-
-export interface AppLoggerOptions {
-  level?: LogLevel;
-  filePath?: string;
-}
 
 @Injectable({ scope: Scope.TRANSIENT })
 export class AppLogger implements LoggerService {

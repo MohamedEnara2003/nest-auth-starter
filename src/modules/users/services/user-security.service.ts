@@ -18,15 +18,15 @@ import { hashMailRecipient } from '@infrastructure/mail/utils/mail-recipient-has
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
-import { OAuthProvider } from '@modules/auth/enums/auth-provider.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
 import { CredentialVerificationService } from '@modules/credentials/services/credential-verification.service.js';
+import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
 import type { LinkedAccountView } from '@modules/oauth/interfaces/oauth.interface.js';
 import { UserOAuthAccountRepository } from '@modules/oauth/repositories/user-oauth-account.repository.js';
 import { GoogleOidcClientService } from '@modules/oauth/services/google-oidc-client.service.js';
 import { OAuthAccountService } from '@modules/oauth/services/oauth-account.service.js';
 import { OAuthStateService } from '@modules/oauth/services/oauth-state.service.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
 import { OtpService } from '@modules/otp/otp.service.js';
 import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
 import { SessionsService } from '@modules/sessions/sessions.service.js';

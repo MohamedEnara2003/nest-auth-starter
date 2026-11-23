@@ -8,7 +8,7 @@ import { SIGNUP_TOKEN_COOKIE_NAME } from '@infrastructure/cookies/cookie.constan
 import type { ICookieService } from '@infrastructure/cookies/cookie.interface.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
-import { OTPTypeEnum } from '@modules/otp/enums/otp.enum.js';
+import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import type { OtpService } from '@modules/otp/otp.service.js';
 import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
 import { SignupService } from './services/signup.service.js';

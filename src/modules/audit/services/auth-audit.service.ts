@@ -5,7 +5,8 @@ import type { Redis } from 'ioredis';
 import { createHash } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import { RequestContextService } from '@common/context/request-context.service.js';
-import { AppLogger, type LogContext } from '@common/logger/logger.service.js';
+import { AppLogger } from '@common/logger/logger.service.js';
+import type { LogContext } from '@common/logger/logger.types.js';
 import type { EnvConfig } from '@config/env.schema.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import {
