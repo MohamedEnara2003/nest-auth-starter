@@ -8,7 +8,7 @@ import { OAuthAccountService } from '@modules/oauth/services/oauth-account.servi
 import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
 import { SessionsService } from '@modules/sessions/sessions.service.js';
 import { TotpService } from '@modules/totp/services/totp.service.js';
-import { UserRole } from './enums/user-role.enum.js';
+import { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import { UserStatus } from './enums/user-status.enum.js';
 import { UserRepository } from './repositories/user.repository.js';
 import { UsersService } from './users.service.js';
@@ -53,7 +53,7 @@ describe('UsersService', () => {
     email: 'jane@example.test',
     displayName: 'Jane Doe',
     locale: SupportedLanguage.EN,
-    role: UserRole.USER,
+    role: SystemRoleEnum.USER,
     status: UserStatus.ACTIVE,
     twoFactorEnabled: false,
     createdAt: new Date('2026-11-22T08:00:00.000Z'),
@@ -123,7 +123,7 @@ describe('UsersService', () => {
       email: 'jane@example.test',
       displayName: 'Jane Doe',
       locale: SupportedLanguage.EN,
-      role: UserRole.USER,
+      role: SystemRoleEnum.USER,
       status: UserStatus.ACTIVE,
       twoFactorEnabled: false,
       hasPassword: true,

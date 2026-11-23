@@ -173,7 +173,7 @@ graph TD
 | **H13** | **NEW (Checklist §1.1):** Reverse-direction imports of `OAuthProvider` from leaf `OAuthModule` and `UsersModule` into `AuthModule` | **CONFIRMED** | **P2** | 7 files in `src/modules/oauth/` (`oauth-provider-param.dto.ts:2`, `user-oauth-account.entity.ts:5`, `oauth.interface.ts:2`, `user-oauth-account.repository.ts:4`, `google-oidc-client.service.ts:9`, `oauth-account.service.ts:3`, `oauth-state.service.ts:10`) + `src/modules/users/services/user-security.service.ts:21` import `OAuthProvider` from `@modules/auth/enums/auth-provider.enum.js` while `AuthModule` imports both `OAuthModule` and `UsersModule` | Enum-only inverted file dependency (`auth` ↔ `oauth`, `auth` ↔ `users`); blocks leaf-to-orchestrator CI boundary rule. **Fix:** Move `OAuthProvider` to `src/modules/oauth/enums/oauth-provider.enum.ts` (`Phase 5`). |
 | **H14** | **NEW (Open `DEP-01`):** Inert global `CacheInterceptor` runs on every HTTP request | **CONFIRMED** | **P2** | `src/infrastructure/redis/redis.module.ts:17-20` registers `APP_INTERCEPTOR: CacheInterceptor`; grep across `src/` and `test/` shows **0** route handlers use `@CachePolicy` (`src/common/decorators/cache/cache-policy.decorator.ts:20`) | Adds per-request reflector overhead on every `GET` and hides dead interceptor coupling inside `RedisModule`. **Fix:** Remove global `APP_INTERCEPTOR` registration (`Phase 5`; confirm deletion vs opt-in in Open Question #3). |
 | **H15** | **NEW (Checklist §2.1 & §3.4):** `LegacyTwoFactorResetNotifier` has unbounded cron loop and performs BullMQ I/O inside a PostgreSQL transaction | **CONFIRMED** | **P1** | `src/modules/users/services/legacy-two-factor-reset-notifier.service.ts:61-67` (`for (;;)` with no `maxBatches` cap); `lines 74-131` calls `await this.mailProducer.enqueueTwoFactorNotice(...)` (`line 100`) inside `dataSource.transaction(...)` holding `FOR UPDATE OF n SKIP LOCKED` locks | Under backlog or Redis slowdown, holds PostgreSQL connections and row locks across network timeouts and can stall event loop/DB pool indefinitely. **Fix:** **SEPARATE BEHAVIOR-CHANGE PR** (`Phase 11C` — or delete entirely if legacy migration is finished; see Open Question #7). |
-| **H16** | **NEW (Checklist §3.3 & `TEST-01`):** `THROTTLER_NAMES` drift, broken E2E test, and missing PG `57014` → `504` mapping | **CONFIRMED** | **P2** | `src/common/decorators/auth-throttle.decorator.ts:6-28,34` omits `'authOAuthIp'` (registered at `custom-throttler.module.ts:208`) and accepts untyped `string[]`; `test/app.e2e-spec.ts:19-24` asserts `GET /` → `'Hello World!'`; `src/common/filters/all-exception.filter.ts:78-88` maps PG `57014` (`statement_timeout` from `AuthAuditLogRepository.findAll`) to `500` instead of `504 GATEWAY_TIMEOUT` | Typo risk on `@AuthThrottle`, unusable `npm run test:e2e`, and non-standard `500` on audit query timeout. **Fix:** Fix `THROTTLER_NAMES` & `test/app.e2e-spec.ts` (`Phase 5`); map `57014` → `504` in **SEPARATE PR** (`Phase 11D`). |
+| **H16** | **NEW (Checklist §3.3 & `TEST-01`):** `THROTTLER_NAMES` drift, broken E2E test, and missing PG `57014` → `504` mapping | **CONFIRMED** | **P2** | `src/common/decorators/auth-throttle.decorator.ts:6-28,34,42-46` omits `'authOAuthIp'` (registered at `custom-throttler.module.ts:208`) and iterates `THROTTLER_NAMES` at runtime for `SkipThrottle`; `test/app.e2e-spec.ts:19-24` (**FIXED in PR 1**) asserted `GET /` → `'Hello World!'`; `src/common/filters/all-exception.filter.ts:78-88` maps PG `57014` (`statement_timeout` from `AuthAuditLogRepository.findAll`) to `500` instead of `504 GATEWAY_TIMEOUT` | Typo risk + runtime `SkipThrottle` metadata drift on `@AuthThrottle`, formerly broken `npm run test:e2e` (repaired in PR 1), and non-standard `500` on audit query timeout. **Fix:** `test/app.e2e-spec.ts` repaired in `Phase 5a` (PR 1); move `THROTTLER_NAMES` + PG `57014` → `504` to **SEPARATE PRs** (`Phase 11D–E`). |
 
 ---
 
@@ -287,9 +287,9 @@ src/
 ### Phase 5 — Hygiene, Cycle Elimination, Layer Inversion Fixes & Naming Alignment
 - **Goal:** Resolve H4 (partial), H5, H9, H11, H12, H13, H14, and H16 (non-behavioral) with zero runtime behavior changes.
 - **Exact moves/renames/splits:**
-  - Delete empty directory `src/modules/health/enums/` (keep `src/modules/auth/lua/` for Phase 6).
-  - Delete alias `src/modules/users/enums/user-role.enum.ts` → replace `UserRole` with `SystemRoleEnum` (`@common/enums/roles.enum.js`).
-  - Delete unused export `isTrustedProxyIp` in `src/common/utils/trust-proxy.ts:39-41`.
+  - [x] Delete empty directory `src/modules/health/enums/` (keep `src/modules/auth/lua/` for Phase 6) *(Done in PR 1)*.
+  - [x] Delete alias `src/modules/users/enums/user-role.enum.ts` → replace `UserRole` with `SystemRoleEnum` (`@common/enums/roles.enum.js`) *(Done in PR 1)*.
+  - [x] Delete unused export `isTrustedProxyIp` in `src/common/utils/trust-proxy.ts:39-41` *(Done in PR 1)*.
   - Create `src/common/logger/logger.types.ts` (move `LogLevel`, `LogContext`, `AppLoggerOptions` from `logger.service.ts`) → breaks cycle H11-1.
   - Create `src/common/utils/cidr.util.ts` (move `isValidCidr` from `fastify-trust-proxy.ts`) → breaks cycle H11-2.
   - Move `OTPTypeEnum` from `src/modules/otp/enums/otp.enum.ts` → `src/common/enums/otp-type.enum.ts` (keep `RequestScriptStatus`/`VerifyScriptStatus` in `otp.enum.ts`) → fixes H12.
@@ -300,8 +300,8 @@ src/
   - Move `src/config/{deployment-opt-out-check,insecure-network-warning,threadpool-warning}.ts` (+ specs) → `src/config/checks/`; the PR executing this move updates the `check:deploy-config` script path in `package.json` to `src/config/checks/deployment-opt-out-check.spec.ts`.
   - Flatten `src/modules/admin/modules/auth-audit/` → `src/modules/admin/auth-audit/` and rename `dto/` → `dtos/`.
   - Remove inert global `APP_INTERCEPTOR: CacheInterceptor` from `src/infrastructure/redis/redis.module.ts:17-20` (and delete or opt-in `CacheInterceptor` + `@CachePolicy` per Open Question #3).
-  - Add `'authOAuthIp'` to `THROTTLER_NAMES` in `src/common/decorators/auth-throttle.decorator.ts:6-28` and type `AuthThrottle(...names: ThrottlerName[])`.
-  - Repair `test/app.e2e-spec.ts` to boot Fastify with `api/v1` prefix and assert `GET /api/v1/health/live` → `200` (`TEST-01`).
+  - *(Moved to Phase 11E after PR 1 pre-check)*: Adding `'authOAuthIp'` to `THROTTLER_NAMES` in `src/common/decorators/auth-throttle.decorator.ts:6-28,42-46` mutates runtime `SkipThrottle` metadata (`THROTTLER:SKIPauthOAuthIp`) across all 31 `@AuthThrottle(...)` handlers rather than being compile-time-only; deferred out of behavior-preserving Phase 5a into **Phase 11E**.
+  - [x] Repair `test/app.e2e-spec.ts` (and `vitest.config.e2e.ts` with `unplugin-swc` + `./test/integration/setup.ts`, requiring PostgreSQL `_integration_test` and Redis `/15`) to boot Fastify with `api/v1` prefix and assert `GET /api/v1/health` (`HealthController.liveness()` at `health.controller.ts:13,20`) and `GET /api/v1/health/ready` → `200` (`TEST-01`) *(Done in PR 1)*.
 - **Import changes required:**
   - `user.entity.ts:3`, `user-profile.interface.ts:2`, `users.service.spec.ts:11`, `oauth-auth.service.spec.ts:22` → `@common/enums/roles.enum.js`.
   - `mail.types.ts:3`, `mail-templates.service.ts:29`, `otp.service.ts:12`, `signup.service.ts:21`, `user-security.service.ts:29`, `test/auth-http.int-spec.ts:67` → `@common/enums/otp-type.enum.js`.
@@ -474,23 +474,31 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
   - **Rollback:** Revert PR.
   - **Behavior-preserving:** **NO**
 
+- **Phase 11E — `THROTTLER_NAMES` Runtime `SkipThrottle` Sync & Compile-Time Typing (H16 — moved from PR 1 after pre-check):**
+  - **Goal:** Add `'authOAuthIp'` to `THROTTLER_NAMES` in `src/common/decorators/auth-throttle.decorator.ts:6-28` and narrow `AuthThrottle(...names: ThrottlerName[])`.
+  - **Why deferred from PR 1:** `THROTTLER_NAMES.map(...)` (`lines 43-45`) runs at decorator evaluation time to set `THROTTLER:SKIP<name>` metadata on all 31 `@AuthThrottle` endpoints; adding `'authOAuthIp'` shifts `authOAuthIp` skipping on 28 non-OAuth routes from `CustomThrottlerGuard.handleRequest` (`custom-throttler.guard.ts:21-29`) into `@nestjs/throttler`'s `ThrottlerGuard.canActivate` metadata check and sets explicit `THROTTLER:SKIPauthOAuthIp = false` on the 3 OAuth routes.
+  - **Risk:** Low, but alters runtime guard metadata/precedence if class-level `@SkipThrottle()` is combined with `@AuthThrottle('authOAuthIp')`.
+  - **Tests:** Add unit tests in `custom-throttler.guard.spec.ts` verifying `SkipThrottle` metadata and OAuth vs non-OAuth route throttling.
+  - **Rollback:** Revert PR.
+  - **Behavior-preserving:** **NO** (changes runtime decorator metadata & guard skip path)
+
 ---
 
 ## 7. PR order (smallest-risk first)
 
-| Order | PR | Phase | Behavior-preserving | Scope |
-|---|---|---|---|---|
-| **PR 1** | Dead code, empty dirs, `UserRole` alias removal, `THROTTLER_NAMES` typing, `test/app.e2e-spec.ts` | Phase 5a | YES | H4 (partial), H5 (partial), H16 (partial) |
-| **PR 2** | Break 2 circular imports (`logger.types.ts`, `cidr.util.ts`) + fix `OTPTypeEnum` & `OAuthProvider` layer inversions | Phase 5b | YES | H11, H12, H13 |
-| **PR 3** | File relocations & layout normalization (`password-reset-token` → `credentials/`, hooks → `common/http/` + `oauth/dev/`, `config/checks/` + `package.json` `check:deploy-config` path update, `admin/auth-audit/dtos/`, remove inert global `CacheInterceptor`) | Phase 5c | YES | H4, H5, H9, H14 |
-| **PR 4** | Redis Lua loader generalization, domain `.lua` relocation (`auth`/`otp`/`totp`), `AuthStateService` + spec → `SessionsModule` (exported; `AppModule` imports `SessionsModule`) | Phase 6 | YES | H2, H4 |
-| **PR 5** | Route-inventory snapshot test (method, path, guards, roles, throttles, response metadata) | Phase 7 | YES | Prerequisite gate for Phases 8–9 |
-| **PR 6** | Extract `AccountSecurityModule` from `UsersModule` (split `UserSecurityService`, `deleteAccount`, `setStatus(DELETED)`, move `LegacyTwoFactorResetNotifier`) | Phase 8 | YES | H1 |
-| **PR 7** | Split `AuthController` (5 controllers, keeping `change-password` in `PasswordAuthController`) + decompose `OAuthAuthService` and `LoginService` with shared internal helpers | Phase 9 | YES | H3 |
-| **PR 8** | Remove cross-module `helpers/` imports + add Option B CI boundary gate (`check:deps`) | Phase 10 | YES | H6 |
-| **PR 9** | Document Redis failure policy matrix in `docs/auth-plan.md` | Phase 11B (doc) | YES | H8 |
-| **PR 10** | Critical failure audit durability + `LOGIN_LOCKED` deduplication | Phase 11A | **NO** | H7 |
-| **PR 11** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) + PG `57014` → `504` | Phase 11C–D | **NO** | H15, H16 |
+| Order | PR | Phase | Status | Behavior-preserving | Scope |
+|---|---|---|---|---|---|
+| **PR 1** | Dead `isTrustedProxyIp`, empty `health/enums/` dir, `UserRole` alias removal, `test/app.e2e-spec.ts` + `vitest.config.e2e.ts` (`THROTTLER_NAMES` deferred to Phase 11E per pre-check) | Phase 5a | **Done (`refactor/phase-5a-hygiene`)** | YES | H4 (partial), H5 (partial), H16 (`TEST-01`) |
+| **PR 2** | Break 2 circular imports (`logger.types.ts`, `cidr.util.ts`) + fix `OTPTypeEnum` & `OAuthProvider` layer inversions | Phase 5b | Pending | YES | H11, H12, H13 |
+| **PR 3** | File relocations & layout normalization (`password-reset-token` → `credentials/`, hooks → `common/http/` + `oauth/dev/`, `config/checks/` + `package.json` `check:deploy-config` path update, `admin/auth-audit/dtos/`, remove inert global `CacheInterceptor`) | Phase 5c | Pending | YES | H4, H5, H9, H14 |
+| **PR 4** | Redis Lua loader generalization, domain `.lua` relocation (`auth`/`otp`/`totp`), `AuthStateService` + spec → `SessionsModule` (exported; `AppModule` imports `SessionsModule`) | Phase 6 | Pending | YES | H2, H4 |
+| **PR 5** | Route-inventory snapshot test (method, path, guards, roles, throttles, response metadata) | Phase 7 | Pending | YES | Prerequisite gate for Phases 8–9 |
+| **PR 6** | Extract `AccountSecurityModule` from `UsersModule` (split `UserSecurityService`, `deleteAccount`, `setStatus(DELETED)`, move `LegacyTwoFactorResetNotifier`) | Phase 8 | Pending | YES | H1 |
+| **PR 7** | Split `AuthController` (5 controllers, keeping `change-password` in `PasswordAuthController`) + decompose `OAuthAuthService` and `LoginService` with shared internal helpers | Phase 9 | Pending | YES | H3 |
+| **PR 8** | Remove cross-module `helpers/` imports + add Option B CI boundary gate (`check:deps`) | Phase 10 | Pending | YES | H6 |
+| **PR 9** | Document Redis failure policy matrix in `docs/auth-plan.md` | Phase 11B (doc) | Pending | YES | H8 |
+| **PR 10** | Critical failure audit durability + `LOGIN_LOCKED` deduplication | Phase 11A | Pending | **NO** | H7 |
+| **PR 11** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) + PG `57014` → `504` + `THROTTLER_NAMES` (`authOAuthIp`) sync | Phase 11C–E | Pending | **NO** | H15, H16 |
 
 ---
 

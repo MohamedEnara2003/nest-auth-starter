@@ -36,7 +36,3 @@ export function isIpInCidr(rawIp: string, rawCidr: string): boolean {
   }
 }
 
-export function isTrustedProxyIp(rawIp: string, cidrs: string[]): boolean {
-  return cidrs.some((cidr) => isIpInCidr(rawIp, cidr));
-}
-

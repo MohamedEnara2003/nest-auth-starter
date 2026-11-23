@@ -1,5 +1,5 @@
 import type { SupportedLanguage } from '@common/types/i18n.type.js';
-import type { UserRole } from '../enums/user-role.enum.js';
+import type { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import type { UserStatus } from '../enums/user-status.enum.js';
 
 export interface UserProfile {
@@ -7,7 +7,7 @@ export interface UserProfile {
   email: string;
   displayName: string | null;
   locale: SupportedLanguage;
-  role: UserRole;
+  role: SystemRoleEnum;
   status: UserStatus;
   twoFactorEnabled: boolean;
   hasPassword: boolean;

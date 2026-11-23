@@ -19,7 +19,7 @@ import type { OAuthStateService } from '@modules/oauth/services/oauth-state.serv
 import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
 import type { SessionsService } from '@modules/sessions/sessions.service.js';
 import type { TotpService } from '@modules/totp/services/totp.service.js';
-import { UserRole } from '@modules/users/enums/user-role.enum.js';
+import { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import { UserStatus } from '@modules/users/enums/user-status.enum.js';
 import type { UsersService } from '@modules/users/users.service.js';
 import type { ConfigService } from '@nestjs/config';
@@ -115,7 +115,7 @@ describe('OAuthAuthService', () => {
     email: 'alice@example.test',
     displayName: 'Alice',
     locale: SupportedLanguage.EN,
-    role: UserRole.USER,
+    role: SystemRoleEnum.USER,
     status: UserStatus.ACTIVE,
     emailVerifiedAt: new Date('2026-11-20T00:00:00.000Z'),
     twoFactorEnabled: false,

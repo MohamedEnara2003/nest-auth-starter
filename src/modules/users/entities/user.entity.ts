@@ -1,6 +1,6 @@
 import { Check, Column, Entity, Index } from 'typeorm';
 import { AbstractEntity } from '@infrastructure/database/data-access/abstract.entity.js';
-import { UserRole } from '../enums/user-role.enum.js';
+import { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import { UserStatus } from '../enums/user-status.enum.js';
 import {
   DEFAULT_LANGUAGE,
@@ -31,7 +31,7 @@ import { enumCheck } from '@infrastructure/database/data-access/enum-check.js';
   'users_avatar_url_length',
   '"avatar_url" IS NULL OR length("avatar_url") <= 2048',
 )
-@Check('users_role_valid', enumCheck('role', UserRole))
+@Check('users_role_valid', enumCheck('role', SystemRoleEnum))
 @Check('users_status_valid', enumCheck('status', UserStatus))
 @Check('users_locale_valid', enumCheck('locale', SupportedLanguage))
 @Check(
@@ -74,8 +74,8 @@ export class UserEntity extends AbstractEntity {
   @Column({ type: 'text', name: 'avatar_url', nullable: true })
   avatarUrl: string | null;
 
-  @Column({ type: 'text', default: UserRole.USER })
-  role: UserRole;
+  @Column({ type: 'text', default: SystemRoleEnum.USER })
+  role: SystemRoleEnum;
 
   @Column({ type: 'boolean', name: 'two_factor_enabled', default: false })
   twoFactorEnabled: boolean;
