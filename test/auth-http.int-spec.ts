@@ -33,7 +33,7 @@ import { CookieCsrfGuard } from '../src/modules/auth/guards/cookie-csrf.guard.js
 import { Public } from '@common/decorators/public.decorator.js';
 import { Roles } from '@common/decorators/roles.decorator.js';
 import { SystemRoleEnum } from '@common/enums/roles.enum.js';
-import { installRequestContextHook } from '@common/context/request-context.hook.js';
+import { installRequestContextHook } from '@common/http/request-context.hook.js';
 import { RequestContextService } from '@common/context/request-context.service.js';
 import { RolesGuard } from '@common/guards/roles.guard.js';
 import { DatabaseModule } from '../src/infrastructure/database/database.module.js';
@@ -62,11 +62,11 @@ import { HashingService } from '@infrastructure/crypto/services/hashing.service.
 import { AuthStateRedisError } from '@infrastructure/redis/services/auth-state.service.js';
 import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
 import type { LuaScript } from '@infrastructure/redis/lua/lua-script.js';
-import { installAuthNoStoreHook } from '@common/utils/auth-no-store.hook.js';
+import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { OtpService } from '@modules/otp/otp.service.js';
-import { PasswordResetTokenEntity } from '@modules/auth/entities/password-reset-token.entity.js';
+import { PasswordResetTokenEntity } from '@modules/credentials/entities/password-reset-token.entity.js';
 import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';
 import { TotpCryptoService } from '@modules/totp/services/totp-crypto.service.js';
 import { TotpService } from '@modules/totp/services/totp.service.js';

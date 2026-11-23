@@ -13,15 +13,15 @@ import fastifyHelmet from '@fastify/helmet';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { AppLogger } from './common/logger/logger.service.js';
 import { API_PREFIX } from './common/constants/api.constants.js';
-import { installRequestContextHook } from './common/context/request-context.hook.js';
+import { installRequestContextHook } from './common/http/request-context.hook.js';
 import { RequestContextService } from './common/context/request-context.service.js';
 import { getEnv } from './config/configuration.js';
-import { installAuthNoStoreHook } from './common/utils/auth-no-store.hook.js';
-import { installDevOAuthCallbackRoutes } from './common/utils/dev-oauth-callback.hook.js';
-import { warnIfInsecureInternalNetwork } from './config/insecure-network-warning.js';
+import { installAuthNoStoreHook } from './common/http/auth-no-store.hook.js';
+import { installDevOAuthCallbackRoutes } from './modules/oauth/dev/dev-oauth-callback.hook.js';
+import { warnIfInsecureInternalNetwork } from './config/checks/insecure-network-warning.js';
 import { validateEnv } from './config/env.schema.js';
 import { configureGeo } from './common/helpers/geo.helper.js';
-import { warnIfInsufficientThreadpoolSize } from './config/threadpool-warning.js';
+import { warnIfInsufficientThreadpoolSize } from './config/checks/threadpool-warning.js';
 import {
   resolveFastifyTrustProxy,
   warnIfProductionProxyTrustUnset,

@@ -7,7 +7,7 @@ import type { HashingService } from '@infrastructure/crypto/services/hashing.ser
 import type { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
 import type { TransactionService } from '@infrastructure/database/transaction.service.js';
 import type { MailProducer } from '@infrastructure/mail/mail.producer.js';
-import type { PasswordResetTokenRepository } from '@modules/auth/repositories/password-reset-token.repository.js';
+import type { PasswordResetTokenRepository } from '@modules/credentials/repositories/password-reset-token.repository.js';
 import type { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
 import type { CredentialVerificationService } from '@modules/credentials/services/credential-verification.service.js';
 import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';

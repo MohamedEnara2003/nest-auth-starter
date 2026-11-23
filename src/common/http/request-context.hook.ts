@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { extractDeviceInfo } from '../helpers/agent-info.helper.js';
-import type { RequestContextService } from './request-context.service.js';
+import type { RequestContextService } from '../context/request-context.service.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

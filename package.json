@@ -18,7 +18,7 @@
     "start:debug": "cross-env NODE_ENV=development nest start --debug --watch",
     "start:prod": "cross-env NODE_ENV=production node dist/main",
     "lint": "oxlint --type-aware src/ test/",
-    "check:deploy-config": "cross-env NODE_ENV=test vitest run src/config/deployment-opt-out-check.spec.ts",
+    "check:deploy-config": "cross-env NODE_ENV=test vitest run src/config/checks/deployment-opt-out-check.spec.ts",
     "test": "cross-env NODE_ENV=test vitest run",
     "test:integration": "npm run build && cross-env NODE_ENV=test vitest run --config ./vitest.config.integration.ts",
     "test:migrations": "npm run build && cross-env NODE_ENV=test MIGRATION_TEST_DB=true vitest run --config ./vitest.config.migrations.ts",

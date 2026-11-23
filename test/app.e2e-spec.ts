@@ -8,9 +8,9 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import type { FastifyInstance } from 'fastify';
 import request from 'supertest';
 import { API_PREFIX } from '@common/constants/api.constants.js';
-import { installRequestContextHook } from '@common/context/request-context.hook.js';
+import { installRequestContextHook } from '@common/http/request-context.hook.js';
 import { RequestContextService } from '@common/context/request-context.service.js';
-import { installAuthNoStoreHook } from '@common/utils/auth-no-store.hook.js';
+import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
 import { AppModule } from '../src/app.module.js';
 
 describe('Health E2E (Fastify + API_PREFIX)', () => {

@@ -23,7 +23,7 @@ import { RequestIdInterceptor } from '../interceptors/request-id.interceptor.js'
 import {
   extractValidClientUuid,
   installRequestContextHook,
-} from './request-context.hook.js';
+} from '../http/request-context.hook.js';
 import { RequestContextService } from './request-context.service.js';
 
 const UUID_PATTERN =

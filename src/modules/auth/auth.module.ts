@@ -3,9 +3,6 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { MailModule } from '@infrastructure/mail/mail.module.js';
 import { CryptoModule } from '@infrastructure/crypto/crypto.module.js';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { PasswordResetTokenEntity } from './entities/password-reset-token.entity.js';
-import { PasswordResetTokenRepository } from './repositories/password-reset-token.repository.js';
 import { OtpModule } from '@modules/otp/otp.module.js';
 import { OAuthModule } from '@modules/oauth/oauth.module.js';
 import { TotpModule } from '@modules/totp/totp.module.js';
@@ -37,7 +34,6 @@ import { PasswordManagementService } from './services/password-management.servic
     CredentialsModule,
     AuditModule,
     DatabaseModule,
-    TypeOrmModule.forFeature([PasswordResetTokenEntity]),
   ],
   controllers: [AuthController],
   providers: [
@@ -52,8 +48,6 @@ import { PasswordManagementService } from './services/password-management.servic
     LoginAttemptService,
     AccessTokenGuard,
     CookieCsrfGuard,
-
-    PasswordResetTokenRepository,
   ],
   exports: [AuthService, CookieCsrfGuard, AccessTokenGuard],
 })

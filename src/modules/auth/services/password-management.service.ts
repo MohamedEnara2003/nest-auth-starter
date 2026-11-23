@@ -11,7 +11,7 @@ import { TransactionService } from '@infrastructure/database/transaction.service
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import type { PasswordResetMailPayload } from '@infrastructure/mail/types/mail.types.js';
 import { hashMailRecipient } from '@infrastructure/mail/utils/mail-recipient-hash.util.js';
-import { PasswordResetTokenRepository } from '@modules/auth/repositories/password-reset-token.repository.js';
+import { PasswordResetTokenRepository } from '@modules/credentials/repositories/password-reset-token.repository.js';
 import { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
 import { CredentialVerificationService } from '@modules/credentials/services/credential-verification.service.js';
 import type { ChangePasswordDto } from '@modules/auth/dtos/change-password.dto.js';
