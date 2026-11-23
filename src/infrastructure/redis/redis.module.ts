@@ -5,8 +5,6 @@ import { REDIS_CLIENT } from './constants/redis.constants.js';
 import { redisClientProvider } from './redis.provider.js';
 import { CacheService } from './services/cache.service.js';
 import { AuthStateService } from './services/auth-state.service.js';
-import { APP_INTERCEPTOR } from '@nestjs/core';
-import { CacheInterceptor } from './interceptor/cache.interceptor.js';
 
 @Global()
 @Module({
@@ -14,10 +12,6 @@ import { CacheInterceptor } from './interceptor/cache.interceptor.js';
     redisClientProvider,
     CacheService,
     AuthStateService,
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: CacheInterceptor,
-    },
   ],
   exports: [REDIS_CLIENT, CacheService, AuthStateService],
 })
