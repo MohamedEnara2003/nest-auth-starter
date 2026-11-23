@@ -18,9 +18,9 @@ import { ResponseMessage } from '@common/decorators/response-message.decorator.j
 import { Roles } from '@common/decorators/roles.decorator.js';
 import { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import type { AuthenticatedUser } from '@common/types/authenticated-user.model.js';
-import { AdminController } from '../../decorators/admin-controller.decorator.js';
+import { AdminController } from '../decorators/admin-controller.decorator.js';
 import { AdminAuthAuditService } from './admin-auth-audit.service.js';
-import { AuthAuditRecordResponseDto } from './dto/auth-audit-record-response.dto.js';
+import { AuthAuditRecordResponseDto } from './dtos/auth-audit-record-response.dto.js';
 
 @AdminController('auth-audit')
 export class AdminAuthAuditController {

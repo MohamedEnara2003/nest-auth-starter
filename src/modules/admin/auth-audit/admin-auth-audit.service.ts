@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { AppLogger } from '@common/logger/logger.service.js';
 import { AuthAuditLogRepository } from '@modules/audit/repositories/auth-audit-log.repository.js';
-import { AuthAuditRecordResponseDto } from './dto/auth-audit-record-response.dto.js';
+import { AuthAuditRecordResponseDto } from './dtos/auth-audit-record-response.dto.js';
 
 @Injectable()
 export class AdminAuthAuditService {

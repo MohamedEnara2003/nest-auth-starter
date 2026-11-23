@@ -5,7 +5,7 @@ import { AuthAuditEventType } from '@modules/audit/enums/auth-audit-event-type.e
 import { AuthAuditOutcome } from '@modules/audit/enums/auth-audit-outcome.enum.js';
 import { AuthAuditSeverity } from '@modules/audit/enums/auth-audit-severity.enum.js';
 import { AdminAuthAuditService } from './admin-auth-audit.service.js';
-import { AuthAuditRecordResponseDto } from './dto/auth-audit-record-response.dto.js';
+import { AuthAuditRecordResponseDto } from './dtos/auth-audit-record-response.dto.js';
 
 function makeAuditEntity(
   overrides: Partial<AuthAuditLogEntity> = {},
