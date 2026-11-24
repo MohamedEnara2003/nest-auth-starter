@@ -169,6 +169,7 @@ graph TD
 | **H14** | **NEW (Open `DEP-01`):** Inert global `CacheInterceptor` runs on every HTTP request | **RESOLVED (PR 3)** | **P2** | Removed global `APP_INTERCEPTOR` registration from `src/infrastructure/redis/redis.module.ts` and deleted unreferenced `cache.interceptor.ts`, `cache.interceptor.spec.ts`, and `cache-policy.decorator.ts` (keeping `CacheService`) | Eliminated per-request reflector overhead and closed `DEP-01` (**Fixed in PR 3 / `Phase 5c`**). |
 | **H15** | **NEW (Checklist §2.1 & §3.4):** `LegacyTwoFactorResetNotifier` has unbounded cron loop and performs BullMQ I/O inside a PostgreSQL transaction | **CONFIRMED** | **P1** | `src/modules/users/services/legacy-two-factor-reset-notifier.service.ts:61-67` (`for (;;)` with no `maxBatches` cap); `lines 74-131` calls `await this.mailProducer.enqueueTwoFactorNotice(...)` (`line 100`) inside `dataSource.transaction(...)` holding `FOR UPDATE OF n SKIP LOCKED` locks | Under backlog or Redis slowdown, holds PostgreSQL connections and row locks across network timeouts and can stall event loop/DB pool indefinitely. **Fix:** **SEPARATE BEHAVIOR-CHANGE PR** (`Phase 11C` — or delete entirely if legacy migration is finished; see Open Question #7). |
 | **H16** | **NEW (Checklist §3.3 & `TEST-01`):** `THROTTLER_NAMES` drift, broken E2E test, and missing PG `57014` → `504` mapping | **CONFIRMED** | **P2** | `src/common/decorators/auth-throttle.decorator.ts:6-28,34,42-46` omits `'authOAuthIp'` (registered at `custom-throttler.module.ts:208`) and iterates `THROTTLER_NAMES` at runtime for `SkipThrottle`; `test/app.e2e-spec.ts:19-24` (**FIXED in PR 1**) asserted `GET /` → `'Hello World!'`; `src/common/filters/all-exception.filter.ts:78-88` maps PG `57014` (`statement_timeout` from `AuthAuditLogRepository.findAll`) to `500` instead of `504 GATEWAY_TIMEOUT` | Typo risk + runtime `SkipThrottle` metadata drift on `@AuthThrottle`, formerly broken `npm run test:e2e` (repaired in PR 1), and non-standard `500` on audit query timeout. **Fix:** `test/app.e2e-spec.ts` repaired in `Phase 5a` (PR 1); move `THROTTLER_NAMES` + PG `57014` → `504` to **SEPARATE PRs** (`Phase 11D–E`). |
+| **H17** | **Bounded-context encapsulation:** IAM submodules sit flat in `src/modules/*` and register individually in `AppModule` | **CONFIRMED** | **P2** | `AppModule.imports` (`src/app.module.ts:55-61`) imports 6 IAM modules (`AuditModule`, `AdminModule`, `UsersModule`, `AuthModule`, `OtpModule`, `SessionsModule`) directly alongside `HealthModule`; all 9 IAM folders (`admin`, `audit`, `auth`, `credentials`, `oauth`, `otp`, `sessions`, `totp`, `users`) sit at top-level `src/modules/*` with no bounded-context aggregator | Clutters `AppModule` and leaves internal IAM submodules (`sessions`, `credentials`, `otp`, `totp`, `oauth`, `audit`, `account-security`, `admin`) exposed to future sibling business domains (`billing`, `projects`, etc.). **Fix:** Encapsulate all IAM submodules under `src/modules/iam/` behind `IamModule` (`exports: [AuthModule, UsersModule]`), scheduled in **`Phase 9b` (`PR 8`)** after Phase 8–9 splits and before Phase 10 boundary rules. |
 
 ---
 
@@ -178,8 +179,8 @@ graph TD
 1. **`src/common/`**: Cross-cutting, feature-agnostic primitives, enums shared across layers (`SystemRoleEnum`, `OTPTypeEnum`), HTTP transport hooks (`common/http/`), decorators, guards, exceptions, i18n, logger, CLS context, and neutral cross-module event contracts (`common/events/`). **Zero imports from `src/modules/*`.**
 2. **`src/config/`**: Zod env validation, typed getters, and bootstrap config; startup/CI policy checks live in `src/config/checks/`. **Zero circular imports.**
 3. **`src/infrastructure/`**: External adapters (PostgreSQL/TypeORM, Redis client + generic cache + generic Lua loader/primitives, BullMQ, Mail, JWT, Cookies, Crypto, Throttler). **Zero imports from `src/modules/*` and zero domain-specific Redis keys/scripts.**
-4. **`src/modules/<domain>/`**: Domain features owning their entities, repositories, services, controllers, DTOs (`dtos/` plural everywhere), domain `.lua` scripts (`lua/`), and tests co-located next to the unit under test. **No barrel `index.ts` files.**
-5. **Leaf vs orchestrator rule**: Leaf modules (`credentials`, `otp`, `totp`, `oauth`, `audit`, `sessions`, `users`) never import orchestrator modules (`auth`, `account-security`, `admin`).
+4. **`src/modules/<context>/` & `src/modules/iam/<submodule>/`**: Top-level `src/modules/` holds bounded contexts (`iam/`, `health/`, and future business domains). All Identity & Access Management submodules (`auth`, `users`, `account-security`, `sessions`, `credentials`, `otp`, `totp`, `oauth`, `audit`, `admin`) live under `src/modules/iam/` behind a single aggregator `IamModule` (`src/modules/iam/iam.module.ts`) that imports every IAM submodule and re-exports **only `[AuthModule, UsersModule]`**. Each submodule owns its entities, repositories, services, controllers, DTOs (`dtos/` plural everywhere), domain `.lua` scripts (`lua/`), and co-located unit specs. **No barrel `index.ts` files.**
+5. **Leaf vs orchestrator & bounded-context rule**: Inside `src/modules/iam/`, leaf submodules (`credentials`, `otp`, `totp`, `oauth`, `audit`, `sessions`, `users`) never import orchestrator submodules (`auth`, `account-security`, `admin`). Outside `src/modules/iam/`, sibling modules (`health` and future domains) never import private IAM submodules (`sessions`, `credentials`, `otp`, `totp`, `oauth`, `audit`, `account-security`, `admin`).
 6. **`change-password` ownership decision:** `POST /api/v1/auth/change-password` **stays in `AuthModule`** (`PasswordAuthController` + `PasswordManagementService`) rather than moving to `AccountSecurityModule`: its public route is `/api/v1/auth/change-password` (`auth.controller.ts:191`), its response key is `response.auth.passwordChanged` (`line 193`), and it shares password hashing, `UserCredentialRepository`, `CredentialVerificationService`, session revocation, and `invalidCredentials()` directly with `confirmPasswordReset` inside `PasswordManagementService` (`password-management.service.ts:192-369`).
 
 ### Target tree (deltas only)
@@ -216,63 +217,66 @@ src/
 │     │  └─ reset-attempt.lua                  # [RENAMED from reset-login-attempt.lua — shared by auth & totp]
 │     └─ redis.module.ts                       # [EDIT — remove AuthStateService & inert global CacheInterceptor]
 └─ modules/
-   ├─ account-security/                        # [NEW — extracted from UsersModule (H1)]
-   │  ├─ account-security.module.ts
-   │  ├─ controllers/
-   │  │  ├─ account-deletion.controller.ts     # DELETE /users/me
-   │  │  ├─ email-change.controller.ts         # POST /users/me/email-change/{request,resend,confirm}
-   │  │  ├─ two-factor-settings.controller.ts  # /users/me/2fa/*
-   │  │  └─ linked-accounts.controller.ts      # /users/me/oauth/*
-   │  ├─ dtos/                                 # [MOVED from users/dtos/ security DTOs]
-   │  └─ services/
-   │     ├─ account-deletion.service.ts        # [EXTRACTED from UsersService.deleteAccount; dead UsersService.setStatus deleted]
-   │     ├─ email-change.service.ts            # [EXTRACTED from UserSecurityService]
-   │     ├─ two-factor-settings.service.ts     # [EXTRACTED from UserSecurityService]
-   │     ├─ linked-accounts.service.ts         # [EXTRACTED from UserSecurityService]
-   │     └─ legacy-two-factor-reset-notifier.service.ts # [MOVED from users/services/; or deleted per Open Q#7]
-   ├─ admin/
-   │  └─ auth-audit/                           # [FLATTENED from admin/modules/auth-audit/]
-   │     └─ dtos/                              # [RENAMED from dto/]
-   ├─ auth/
-   │  ├─ controllers/                          # [SPLIT from auth.controller.ts (H3)]
-   │  │  ├─ login.controller.ts
-   │  │  ├─ session-auth.controller.ts
-   │  │  ├─ signup.controller.ts
-   │  │  ├─ password-auth.controller.ts        # Owns password-reset/* AND change-password
-   │  │  └─ oauth-auth.controller.ts
-   │  ├─ lua/                                  # [POPULATED from infrastructure/redis/lua/]
-   │  │  ├─ login-attempt.lua
-   │  │  ├─ claim-signup-token.lua
-   │  │  └─ release-signup-token.lua
-   │  └─ services/
-   │     ├─ password-login.service.ts          # [SPLIT from login.service.ts]
-   │     ├─ login-verification.service.ts      # [SPLIT from login.service.ts]
-   │     ├─ login-session.service.ts           # [NEW shared internal login service: issueLoginSession, userAgentHash, invalidLogin]
-   │     ├─ oauth-browser.service.ts           # [SPLIT from oauth-auth.service.ts]
-   │     ├─ oauth-exchange.service.ts          # [SPLIT from oauth-auth.service.ts]
-   │     └─ oauth-auth-shared.service.ts       # [NEW shared internal OAuth service: emitOAuthLoginFailed, userAgentHash, invalidCredentials/State]
-   ├─ credentials/
-   │  ├─ entities/password-reset-token.entity.ts         # [MOVED from modules/auth/entities/]
-   │  └─ repositories/password-reset-token.repository.ts # [MOVED from modules/auth/repositories/]
-   ├─ health/                                  # [DELETED empty health/enums/]
-   ├─ oauth/
-   │  ├─ dev/dev-oauth-callback.hook.ts        # [MOVED from common/utils/]
-   │  └─ enums/oauth-provider.enum.ts          # [MOVED from modules/auth/enums/auth-provider.enum.ts]
-   ├─ otp/
-   │  └─ lua/                                  # [MOVED from infrastructure/redis/lua/otp/]
-   │     ├─ request-otp.lua
-   │     ├─ verify-otp.lua
-   │     └─ rollback-request-otp.lua
-   ├─ sessions/
-   │  └─ services/
-   │     ├─ auth-state.service.ts              # [MOVED from infrastructure/redis/services/; exported by SessionsModule]
-   │     └─ auth-state.service.spec.ts         # [MOVED from modules/auth/]
-   ├─ totp/
-   │  └─ lua/totp-attempt.lua                  # [MOVED from infrastructure/redis/lua/]
-   └─ users/                                   # [SLIMMED — profile CRUD + user data access only]
-      ├─ users.module.ts                       # Imports only TypeORM, DatabaseModule, SessionsModule, CredentialsModule, AuditModule
-      ├─ users.controller.ts                   # GET /users/me, PATCH /users/me
-      └─ users.service.ts                      # Profile CRUD + find/create/recordLogin + transactional helpers (dead setStatus deleted)
+   ├─ health/                                  # [TOP-LEVEL NON-IAM — deleted empty health/enums/ in PR 1]
+   └─ iam/                                     # [NEW BOUNDED CONTEXT — Phase 9b (PR 8)]
+      ├─ iam.module.ts                         # [NEW — imports all 10 IAM submodules; exports ONLY [AuthModule, UsersModule]]
+      ├─ account-security/                     # [NEW — extracted from UsersModule in Phase 8, moved under iam/ in Phase 9b]
+      │  ├─ account-security.module.ts
+      │  ├─ controllers/
+      │  │  ├─ account-deletion.controller.ts  # DELETE /users/me
+      │  │  ├─ email-change.controller.ts      # POST /users/me/email-change/{request,resend,confirm}
+      │  │  ├─ two-factor-settings.controller.ts # /users/me/2fa/*
+      │  │  └─ linked-accounts.controller.ts   # /users/me/oauth/*
+      │  ├─ dtos/                              # [MOVED from users/dtos/ security DTOs]
+      │  └─ services/
+      │     ├─ account-deletion.service.ts     # [EXTRACTED from UsersService.deleteAccount; dead UsersService.setStatus deleted]
+      │     ├─ email-change.service.ts         # [EXTRACTED from UserSecurityService]
+      │     ├─ two-factor-settings.service.ts  # [EXTRACTED from UserSecurityService]
+      │     ├─ linked-accounts.service.ts      # [EXTRACTED from UserSecurityService]
+      │     └─ legacy-two-factor-reset-notifier.service.ts # [MOVED from users/services/; or deleted per Open Q#7]
+      ├─ admin/                                # [FLATTENED in PR 3; moved under iam/ in Phase 9b]
+      │  └─ auth-audit/
+      │     └─ dtos/                           # [RENAMED from dto/ in PR 3]
+      ├─ audit/                                # [MOVED under iam/ in Phase 9b]
+      ├─ auth/                                 # [SPLIT in Phase 9; moved under iam/ in Phase 9b]
+      │  ├─ controllers/                       # [SPLIT from auth.controller.ts (H3)]
+      │  │  ├─ login.controller.ts
+      │  │  ├─ session-auth.controller.ts
+      │  │  ├─ signup.controller.ts
+      │  │  ├─ password-auth.controller.ts     # Owns password-reset/* AND change-password
+      │  │  └─ oauth-auth.controller.ts
+      │  ├─ lua/                               # [POPULATED in PR 4a]
+      │  │  ├─ login-attempt.lua
+      │  │  ├─ claim-signup-token.lua
+      │  │  └─ release-signup-token.lua
+      │  └─ services/
+      │     ├─ password-login.service.ts       # [SPLIT from login.service.ts]
+      │     ├─ login-verification.service.ts   # [SPLIT from login.service.ts]
+      │     ├─ login-session.service.ts        # [NEW shared internal login service: issueLoginSession, userAgentHash, invalidLogin]
+      │     ├─ oauth-browser.service.ts        # [SPLIT from oauth-auth.service.ts]
+      │     ├─ oauth-exchange.service.ts       # [SPLIT from oauth-auth.service.ts]
+      │     └─ oauth-auth-shared.service.ts    # [NEW shared internal OAuth service: emitOAuthLoginFailed, userAgentHash, invalidCredentials/State]
+      ├─ credentials/                          # [MOVED under iam/ in Phase 9b]
+      │  ├─ entities/password-reset-token.entity.ts         # [MOVED from modules/auth/entities/ in PR 3]
+      │  └─ repositories/password-reset-token.repository.ts # [MOVED from modules/auth/repositories/ in PR 3]
+      ├─ oauth/                                # [MOVED under iam/ in Phase 9b]
+      │  ├─ dev/dev-oauth-callback.hook.ts     # [MOVED from common/utils/ in PR 3]
+      │  └─ enums/oauth-provider.enum.ts       # [MOVED from modules/auth/enums/ in PR 2]
+      ├─ otp/                                  # [MOVED under iam/ in Phase 9b]
+      │  └─ lua/                               # [MOVED from infrastructure/redis/lua/otp/ in PR 4a]
+      │     ├─ request-otp.lua
+      │     ├─ verify-otp.lua
+      │     └─ rollback-request-otp.lua
+      ├─ sessions/                             # [MOVED under iam/ in Phase 9b]
+      │  └─ services/
+      │     ├─ auth-state.service.ts           # [MOVED from infrastructure/redis/services/ in PR 4b; exported by SessionsModule]
+      │     └─ auth-state.service.spec.ts      # [MOVED from modules/auth/ in PR 4b]
+      ├─ totp/                                 # [MOVED under iam/ in Phase 9b]
+      │  └─ lua/totp-attempt.lua               # [MOVED from infrastructure/redis/lua/ in PR 4a]
+      └─ users/                                # [SLIMMED in Phase 8; moved under iam/ in Phase 9b]
+         ├─ users.module.ts                    # Imports only TypeORM, DatabaseModule, SessionsModule, CredentialsModule, AuditModule
+         ├─ users.controller.ts                # GET /users/me, PATCH /users/me
+         └─ users.service.ts                   # Profile CRUD + find/create/recordLogin + transactional helpers (dead setStatus deleted)
 ```
 
 ---
@@ -439,15 +443,39 @@ src/
 
 ---
 
+### Phase 9b — IAM Bounded-Context Grouping (`src/modules/iam/` & `IamModule`)
+- **Goal:** Encapsulate all Identity & Access Management submodules under `src/modules/iam/` with a single `IamModule` aggregator that imports all IAM submodules and re-exports **only `[AuthModule, UsersModule]`**, keeping `HealthModule` at `src/modules/health/` (H17).
+- **Why scheduled immediately after Phase 9 and before Phase 10:**
+  - Phases 8 and 9 finish splitting `UsersModule` → `AccountSecurityModule` and `AuthModule` controllers/services in place first so no file is moved twice.
+  - Running `Phase 9b` right before `Phase 10` lets `.dependency-cruiser.cjs` be authored once against the final `src/modules/iam/*` paths and enforce bounded-context isolation for future sibling modules.
+- **Exact moves/renames/splits:**
+  - Move all 10 IAM submodule directories via `git mv` into `src/modules/iam/`:
+    - `src/modules/{account-security,admin,audit,auth,credentials,oauth,otp,sessions,totp,users}` → `src/modules/iam/{account-security,admin,audit,auth,credentials,oauth,otp,sessions,totp,users}`
+    - Keep `src/modules/health/` at top-level `src/modules/health/`.
+  - Create `src/modules/iam/iam.module.ts`:
+    - `imports`: `[AuditModule, CredentialsModule, OtpModule, TotpModule, OAuthModule, SessionsModule, UsersModule, AuthModule, AccountSecurityModule, AdminModule]` (mounts all IAM controllers, event listeners, and scheduled maintenance jobs).
+    - `exports`: **`[AuthModule, UsersModule]` ONLY** — exposes `AuthService`, `CookieCsrfGuard`, `AccessTokenGuard` (required by `AppModule`'s global `APP_GUARD` `useExisting` bindings in `src/app.module.ts`), and `UsersService` (public user-lookup contract for future business modules), while keeping `sessions`, `credentials`, `otp`, `totp`, `oauth`, `audit`, `account-security`, and `admin` encapsulated inside `IamModule`.
+  - Update `AppModule` (`src/app.module.ts`): replace the individual IAM module imports (`AuditModule`, `AdminModule`, `UsersModule`, `AuthModule`, `AccountSecurityModule`, `OtpModule`, `SessionsModule`) with **`IamModule`** alongside `HealthModule`.
+- **Import changes required:**
+  - Update `@modules/<iam-sub>/*` specifiers across `src/modules/iam/**`, `src/app.module.ts`, `src/main.ts` (`./modules/iam/oauth/dev/dev-oauth-callback.hook.js`), `src/app.route-inventory.spec.ts`, and `test/**` to `@modules/iam/<iam-sub>/*`.
+  - **Zero config changes required:** `tsconfig.json` (`@modules/*` → `./src/modules/*`), `data-source.ts` (`dist/**/*.entity.js`), and `nest-cli.json` (`**/*.lua`) all use recursive globs that support `src/modules/iam/**` unchanged.
+- **Risk level & what could break:** **Low-Medium.** High file-count import update (~100% mechanical `git mv` + `@modules/<sub` → `@modules/iam/<sub` rewrite); verify `AppModule` `useExisting: CookieCsrfGuard` / `AccessTokenGuard` resolution through `IamModule` → `AuthModule` re-export, clean `dist/` `.lua` asset layout, and `schemaDiff.upQueries === []`.
+- **Tests to run & move:** All co-located `*.spec.ts` files move with their owning `src/modules/iam/<submodule>/` folders. Run Phase 7 route-inventory snapshot + full gate (`build`, `lint`, `test`, `check:deploy-config`, `test:integration`, `test:migrations`, `test:e2e`) + `madge --circular`.
+- **Acceptance criteria:** Phase 7 route-inventory snapshot passes with **0 diff** (public URLs remain `/api/v1/auth/*`, `/api/v1/users/*`, `/api/v1/sessions/*`, `/api/v1/admin/auth-audit/*`, `/api/v1/health*` — no `/iam/` URL prefix); `AppModule` business imports are strictly `[IamModule, HealthModule]`; `IamModule` exports only `[AuthModule, UsersModule]`; `schemaDiff.upQueries === []`; `0` circular dependencies.
+- **Rollback notes:** Single `git revert`; zero DB schema, Redis key, or HTTP route contract changes.
+- **Behavior-preserving:** **YES**
+
+---
+
 ### Phase 10 — Module Boundary Enforcement (Option B — No Barrels + CI Gate)
-- **Goal:** Eliminate cross-module imports of private `helpers/` and enforce Option B path-based boundaries in CI without adding `index.ts` barrel files (H6, Section 8).
+- **Goal:** Eliminate cross-module imports of private `helpers/` and enforce Option B path-based boundaries (both intra-IAM and external-to-IAM) in CI without adding `index.ts` barrel files (H6, H17, Section 8).
 - **Exact moves/renames/splits:**
   - **Step 1 (1-hour prerequisite spike):** Confirm `dependency-cruiser` parses `src/` cleanly under `typescript@^6.0.2` (resolving the `missing-typescript-transpiler` warning in Appendix §3 via `.dependency-cruiser.cjs`, or falling back to `oxlint` `import/no-restricted-paths` if `dependency-cruiser` is incompatible with TypeScript 6) **before** authoring the boundary ruleset.
-  - **Verified inspection of `src/modules/totp/helpers/second-factor-step-up.helper.ts:1-38`** (resolving the **3** cross-module `helpers/` imports in `account-deletion.service.ts`, `email-change.service.ts` / `linked-accounts.service.ts`, and `password-management.service.ts`):
+  - **Verified inspection of `src/modules/iam/totp/helpers/second-factor-step-up.helper.ts:1-38`** (resolving the **3** cross-module `helpers/` imports in `account-deletion.service.ts`, `email-change.service.ts` / `linked-accounts.service.ts`, and `password-management.service.ts`):
     - `assertSecondFactorPresent(...)` (`lines 10-16`) **is pure** (depends only on `AppException.validationError`) → move into `src/common/decorators/validations/second-factor.decorator.ts` (next to `@ValidateSecondFactor()`).
-    - `verifySecondFactorStepUp(...)` (`lines 18-38`) **is NOT pure** — it takes `totpService: TotpService` and optional TypeORM `manager?: EntityManager` and executes stateful Redis lockout checks + DB recovery-code mutations via `totpService.verifyUserTotp(params.userId, totpCode, manager)` (`line 30`) and `totpService.consumeRecoveryCode(params.userId, recoveryCode, manager)` (`lines 35-37`). Because of these domain dependencies, it **cannot** live in `src/common/` and instead moves onto `TotpService.verifySecondFactorStepUp(...)` (`src/modules/totp/services/totp.service.ts`).
-    - Delete `src/modules/totp/helpers/second-factor-step-up.helper.ts`.
-  - Keep exported repositories (`UserCredentialRepository`, `UserOAuthAccountRepository`, `PasswordResetTokenRepository`, `AuthAuditLogRepository`) explicitly permitted across module boundaries (no boilerplate pass-through wrappers).
+    - `verifySecondFactorStepUp(...)` (`lines 18-38`) **is NOT pure** — it takes `totpService: TotpService` and optional TypeORM `manager?: EntityManager` and executes stateful Redis lockout checks + DB recovery-code mutations via `totpService.verifyUserTotp(params.userId, totpCode, manager)` (`line 30`) and `totpService.consumeRecoveryCode(params.userId, recoveryCode, manager)` (`lines 35-37`). Because of these domain dependencies, it **cannot** live in `src/common/` and instead moves onto `TotpService.verifySecondFactorStepUp(...)` (`src/modules/iam/totp/services/totp.service.ts`).
+    - Delete `src/modules/iam/totp/helpers/second-factor-step-up.helper.ts`.
+  - Keep exported repositories (`UserCredentialRepository`, `UserOAuthAccountRepository`, `PasswordResetTokenRepository`, `AuthAuditLogRepository`) explicitly permitted across intra-IAM submodule boundaries (no boilerplate pass-through wrappers), while forbidding non-IAM modules (`src/modules/(?!iam/)`) from importing any encapsulated IAM submodule (`sessions`, `credentials`, `otp`, `totp`, `oauth`, `audit`, `account-security`, `admin`).
   - Add CI boundary script `check:deps` running `madge --circular` + the Option B ruleset in a **single config file (`.dependency-cruiser.cjs`)** using an **explicit path deny-list** for unexported internals (since `dependency-cruiser` inspects file imports and cannot read NestJS `@Module({ exports })` metadata; Section 8.2).
 - **Import changes required:**
   - `password-management.service.ts`, `account-deletion.service.ts`, `email-change.service.ts`, `linked-accounts.service.ts` → import `assertSecondFactorPresent` from `@common/decorators/validations/second-factor.decorator.js` and call `this.totpService.verifySecondFactorStepUp(...)`.
@@ -516,12 +544,13 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
 | **PR 5** | Route-inventory snapshot test via direct `Reflect` metadata (method, path, guards, roles, throttles, `THROTTLER:SKIP*`, response metadata; no `AppModule` bootstrap) | Phase 7 | Pending | YES | Prerequisite gate for Phases 8–9 |
 | **PR 6** | Extract `AccountSecurityModule` from `UsersModule` (split `UserSecurityService`, extract `deleteAccount`, delete dead `UsersService.setStatus`, move `LegacyTwoFactorResetNotifier`) | Phase 8 | Pending | YES | H1 |
 | **PR 7** | Split `AuthController` (5 controllers, keeping `change-password` in `PasswordAuthController`) + decompose `OAuthAuthService` and `LoginService` with shared internal services (`LoginSessionService`, `OAuthAuthSharedService`) | Phase 9 | Pending | YES | H3 |
-| **PR 8** | 1-hour TS 6 compatibility spike + remove cross-module `helpers/` imports + add Option B explicit deny-list CI boundary gate (`check:deps` in `.dependency-cruiser.cjs`) | Phase 10 | Pending | YES | H6 |
-| **PR 9** | Document Redis failure policy matrix in `docs/auth-plan.md` | Phase 11B (doc) | Pending | YES | H8 |
-| **PR 10** | Critical failure audit durability + `LOGIN_LOCKED` deduplication | Phase 11A | Pending | **NO** | H7 |
-| **PR 11** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) | Phase 11C | Pending | **NO** | H15 |
-| **PR 12** | PostgreSQL `statement_timeout` (`57014`) → `504 GATEWAY_TIMEOUT` mapping in `AllExceptionFilter` | Phase 11D | Pending | **NO** | H16 |
-| **PR 13** | `THROTTLER_NAMES` (`authOAuthIp`) runtime `SkipThrottle` sync & compile-time typing | Phase 11E | Pending | **NO** | H16 |
+| **PR 8** | Group all IAM submodules under `src/modules/iam/` behind `IamModule` (`exports: [AuthModule, UsersModule]`) + slim `AppModule` business imports to `[IamModule, HealthModule]` | Phase 9b | Pending | YES | H17 |
+| **PR 9** | 1-hour TS 6 compatibility spike + remove cross-module `helpers/` imports + add Option B explicit deny-list CI boundary gate (`check:deps` in `.dependency-cruiser.cjs`, including `IamModule` encapsulation rule) | Phase 10 | Pending | YES | H6, H17 |
+| **PR 10** | Document Redis failure policy matrix in `docs/auth-plan.md` | Phase 11B (doc) | Pending | YES | H8 |
+| **PR 11** | Critical failure audit durability + `LOGIN_LOCKED` deduplication | Phase 11A | Pending | **NO** | H7 |
+| **PR 12** | `LegacyTwoFactorResetNotifier` batch cap & lock-free enqueue (or deletion per Open Q#7) | Phase 11C | Pending | **NO** | H15 |
+| **PR 13** | PostgreSQL `statement_timeout` (`57014`) → `504 GATEWAY_TIMEOUT` mapping in `AllExceptionFilter` | Phase 11D | Pending | **NO** | H16 |
+| **PR 14** | `THROTTLER_NAMES` (`authOAuthIp`) runtime `SkipThrottle` sync & compile-time typing | Phase 11E | Pending | **NO** | H16 |
 
 ---
 
@@ -551,8 +580,9 @@ Each sub-phase is an independent PR because it changes runtime/failure behavior:
      1. `no-circular`: zero circular dependencies in `src/`.
      2. `no-common-to-modules`: `src/common/**` must not import `src/modules/**` or `src/infrastructure/**` (allowlisting `all-exception.filter.ts` → `RedisUnavailableError`, or relocating `RedisUnavailableError` to `src/common/exceptions/`).
      3. `no-infra-to-modules`: `src/infrastructure/**` must not import `src/modules/**`.
-     4. `no-leaf-to-orchestrator`: `src/modules/(credentials|otp|totp|oauth|audit|sessions|users)/**` must not import `src/modules/(auth|account-security|admin)/**`.
-     5. `no-cross-module-internals`: explicit path deny-list forbidding `src/modules/([^/]+)/**` from importing another module's `listeners/`, `lua/`, `helpers/`, or any unexported service/repository file path listed in Section 8.1 (while permitting `*.module.ts`, exported `services/`, exported `repositories/`, `dtos/`, `enums/`, `interfaces/`, `constants/`, and `entities/`).
+     4. `no-iam-leaf-to-orchestrator`: `src/modules/iam/(credentials|otp|totp|oauth|audit|sessions|users)/**` must not import `src/modules/iam/(auth|account-security|admin)/**`.
+     5. `no-iam-cross-submodule-internals`: explicit path deny-list forbidding `src/modules/iam/([^/]+)/**` from importing another IAM submodule's `listeners/`, `lua/`, `helpers/`, or any unexported service/repository file path listed in Section 8.1 (while permitting `*.module.ts`, exported `services/`, exported `repositories/`, `dtos/`, `enums/`, `interfaces/`, `constants/`, and `entities/`).
+     6. `no-external-to-iam-internals`: non-IAM modules (`src/modules/(?!iam/)[^/]+/**`, e.g., `health` and future business contexts) may import **only** `src/modules/iam/iam.module.ts` and the public exported surfaces of `auth` (`AuthService`, `CookieCsrfGuard`, `AccessTokenGuard`, `dtos/`, `interfaces/`) and `users` (`UsersService`, `dtos/`, `interfaces/`, `enums/`, `entities/user.entity.ts`), and are forbidden from importing `src/modules/iam/(sessions|credentials|otp|totp|oauth|audit|account-security|admin)/**`.
 
 ---
 
