@@ -8,9 +8,12 @@ import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { loadLuaScript } from '@infrastructure/redis/lua/lua-script.js';
 import type { LoginAttemptResult } from '../interfaces/login-attempt.interface.js';
 
-const RECORD_FAILURE = loadLuaScript('../lua/login-attempt.lua');
-const RESET_ATTEMPT = loadLuaScript('../lua/reset-login-attempt.lua');
-const LOCK_TTL = loadLuaScript('../lua/login-lock-ttl.lua');
+const RECORD_FAILURE = loadLuaScript(
+  '../lua/login-attempt.lua',
+  import.meta.dirname,
+);
+const RESET_ATTEMPT = loadLuaScript('reset-attempt.lua');
+const LOCK_TTL = loadLuaScript('lock-ttl.lua');
 
 /** Lock level state outlives individual locks so backoff can escalate. */
 const LOCK_LEVEL_TTL_SECONDS = 24 * 60 * 60;

@@ -197,7 +197,7 @@ describe('OtpService', () => {
     await service.requestOTP('user@example.com', OTPTypeEnum.CONFIRM_EMAIL);
 
     const [script, keys, args] = cache.runScript.mock.calls[0];
-    expect(script.name).toBe('otp/request-otp.lua');
+    expect(script.name).toBe('lua/request-otp.lua');
     expect(keys).toHaveLength(5);
     expect(args).toHaveLength(5);
     const tags = keys.map((key: string) => key.match(/\{([^}]+)\}/)?.[1]);

@@ -94,15 +94,15 @@ describe('TotpService', () => {
             }
             return 0;
           }
-          if (script.name === 'login-lock-ttl.lua') {
+          if (script.name === 'lock-ttl.lua') {
             return locks.get(keys[0]) ?? 0;
           }
-          if (script.name === 'reset-login-attempt.lua') {
+          if (script.name === 'reset-attempt.lua') {
             failures.delete(keys[0]);
             locks.delete(keys[1]);
             return 1;
           }
-          if (script.name === 'totp-attempt.lua') {
+          if (script.name === '../lua/totp-attempt.lua') {
             const existingLock = locks.get(keys[1]) ?? 0;
             if (existingLock > 0) return [0, existingLock];
             const next = (failures.get(keys[0]) ?? 0) + 1;

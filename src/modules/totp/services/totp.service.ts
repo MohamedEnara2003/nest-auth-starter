@@ -32,9 +32,12 @@ import { UserRecoveryCodeRepository } from '../repositories/user-recovery-code.r
 import { UserTotpCredentialRepository } from '../repositories/user-totp-credential.repository.js';
 import { TotpCryptoService } from './totp-crypto.service.js';
 
-const RECORD_FAILURE = loadLuaScript('totp-attempt.lua');
-const LOCK_TTL = loadLuaScript('login-lock-ttl.lua');
-const RESET_ATTEMPT = loadLuaScript('reset-login-attempt.lua');
+const RECORD_FAILURE = loadLuaScript(
+  '../lua/totp-attempt.lua',
+  import.meta.dirname,
+);
+const LOCK_TTL = loadLuaScript('lock-ttl.lua');
+const RESET_ATTEMPT = loadLuaScript('reset-attempt.lua');
 
 const RECOVERY_CODE_COUNT = 10;
 const RECOVERY_CODE_ENTROPY_BYTES = 10;

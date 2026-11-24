@@ -9,8 +9,11 @@ export interface LuaScript {
 }
 
 
-export function loadLuaScript(relativePath: string): LuaScript {
-  const source = readFileSync(join(import.meta.dirname, relativePath), 'utf8');
+export function loadLuaScript(
+  relativePath: string,
+  baseDir = import.meta.dirname,
+): LuaScript {
+  const source = readFileSync(join(baseDir, relativePath), 'utf8');
   return {
     name: relativePath,
     source,

@@ -34,8 +34,14 @@ import type { SessionTokenResult } from '../interfaces/auth-session.interface.js
 import type { SignupTokenMetadata } from '../interfaces/signup.interface.js';
 
 const SIGNUP_CLAIM_LEASE_SECONDS = 30;
-const CLAIM_SIGNUP = loadLuaScript('../lua/claim-signup-token.lua');
-const RELEASE_SIGNUP = loadLuaScript('../lua/release-signup-token.lua');
+const CLAIM_SIGNUP = loadLuaScript(
+  '../lua/claim-signup-token.lua',
+  import.meta.dirname,
+);
+const RELEASE_SIGNUP = loadLuaScript(
+  '../lua/release-signup-token.lua',
+  import.meta.dirname,
+);
 const SIGNUP_START_MIN_RESPONSE_MS = 200;
 
 
