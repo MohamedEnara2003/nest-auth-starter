@@ -5,6 +5,7 @@ import { UserCredentialEntity } from '../src/modules/iam/credentials/entities/us
 import { UserCredentialRepository } from '../src/modules/iam/credentials/repositories/user-credential.repository.js';
 import { UserOAuthAccountEntity } from '../src/modules/iam/oauth/entities/user-oauth-account.entity.js';
 import { UserOAuthAccountRepository } from '../src/modules/iam/oauth/repositories/user-oauth-account.repository.js';
+import { UserSessionEntity } from '../src/modules/iam/sessions/entities/user-session.entity.js';
 import { UserEntity } from '../src/modules/iam/users/entities/user.entity.js';
 
 describe('OAuth account and credential repositories (PostgreSQL)', () => {
@@ -15,7 +16,12 @@ describe('OAuth account and credential repositories (PostgreSQL)', () => {
   beforeAll(async () => {
     dataSource = new DataSource({
       ...getDataSourceOptions(process.env.DB_URL),
-      entities: [UserEntity, UserOAuthAccountEntity, UserCredentialEntity],
+      entities: [
+        UserEntity,
+        UserSessionEntity,
+        UserOAuthAccountEntity,
+        UserCredentialEntity,
+      ],
       dropSchema: true,
     });
     await dataSource.initialize();

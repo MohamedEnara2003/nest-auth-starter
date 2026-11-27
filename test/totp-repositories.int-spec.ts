@@ -1,5 +1,7 @@
 import { DataSource } from 'typeorm';
 import { getDataSourceOptions } from '../src/infrastructure/database/data-source.js';
+import { UserOAuthAccountEntity } from '../src/modules/iam/oauth/entities/user-oauth-account.entity.js';
+import { UserSessionEntity } from '../src/modules/iam/sessions/entities/user-session.entity.js';
 import { UserEntity } from '../src/modules/iam/users/entities/user.entity.js';
 import { UserTotpCredentialEntity } from '../src/modules/iam/totp/entities/user-totp-credential.entity.js';
 import { UserRecoveryCodeEntity } from '../src/modules/iam/totp/entities/user-recovery-code.entity.js';
@@ -14,7 +16,13 @@ describe('TOTP and recovery code repositories (PostgreSQL)', () => {
   beforeAll(async () => {
     dataSource = new DataSource({
       ...getDataSourceOptions(process.env.DB_URL),
-      entities: [UserEntity, UserTotpCredentialEntity, UserRecoveryCodeEntity],
+      entities: [
+        UserEntity,
+        UserSessionEntity,
+        UserOAuthAccountEntity,
+        UserTotpCredentialEntity,
+        UserRecoveryCodeEntity,
+      ],
       dropSchema: true,
     });
     await dataSource.initialize();

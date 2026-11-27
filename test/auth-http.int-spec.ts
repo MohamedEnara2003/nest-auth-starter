@@ -476,6 +476,13 @@ describe('Auth HTTP integration', () => {
     return token;
   }
 
+  async function clearPasswordResetCooldown(email: string): Promise<void> {
+    const noticeId = pepper
+      .hash(HashPurpose.OTP, `${email.trim().toLowerCase()}:notice:password-reset`)
+      .hash.toString('hex');
+    await cache.del(`{${noticeId}}:cooldown`, REDIS_PREFIXES.OTP);
+  }
+
   async function loginAndCaptureSession(
     email: string,
     password: string,
@@ -2228,6 +2235,7 @@ describe('Auth HTTP integration', () => {
       expect((await authState.getSnapshot(sessionId)).revoked).toBe(true);
     }
 
+    await clearPasswordResetCooldown(email);
     const expiredToken = await requestPasswordReset(email, '198.51.100.75');
     const [expiredLocator] = expiredToken.split('.');
     const expiredCreatedAt = new Date(Date.now() - 10_000);
@@ -2296,10 +2304,7 @@ describe('Auth HTTP integration', () => {
     const email = `reset-replacement-${randomUUID()}@example.test`;
     const user = await seedLoginUser(email, 'Reset-Replacement-Password-1!');
     const firstToken = await requestPasswordReset(email, '198.51.100.79');
-    const noticeId = pepper
-      .hash(HashPurpose.OTP, `${email}:notice:password-reset`)
-      .hash.toString('hex');
-    await redis.del(`otp:{${noticeId}}:cooldown`);
+    await clearPasswordResetCooldown(email);
     const secondToken = await requestPasswordReset(email, '198.51.100.80');
     const tokens = await app
       .get(DataSource)
@@ -3596,5 +3601,107 @@ describe('Auth HTTP integration', () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it('enforces SUPER_ADMIN-only ADMIN management and immediately invalidates demoted ADMIN Bearer tokens in Redis', async () => {
+    const dataSource = app.get(DataSource);
+    const userRepo = dataSource.getRepository(UserEntity);
+
+    const superAdminEmail = `sa-rbac-${randomUUID()}@example.test`;
+    const superAdminPass = 'SuperAdmin-Pass-1!';
+    const superAdmin = await seedLoginUser(superAdminEmail, superAdminPass);
+    await userRepo.update(
+      { id: superAdmin.id },
+      { role: SystemRoleEnum.SUPER_ADMIN },
+    );
+
+    const adminOneEmail = `admin-one-${randomUUID()}@example.test`;
+    const adminOnePass = 'AdminOne-Pass-1!';
+    const adminOne = await seedLoginUser(adminOneEmail, adminOnePass);
+    await userRepo.update({ id: adminOne.id }, { role: SystemRoleEnum.ADMIN });
+
+    const adminTwoEmail = `admin-two-${randomUUID()}@example.test`;
+    const adminTwoPass = 'AdminTwo-Pass-1!';
+    const adminTwo = await seedLoginUser(adminTwoEmail, adminTwoPass);
+    await userRepo.update({ id: adminTwo.id }, { role: SystemRoleEnum.ADMIN });
+
+    const superAdminSession = await loginAndCaptureSession(
+      superAdminEmail,
+      superAdminPass,
+      'sa-rbac-agent',
+      '203.0.113.120',
+    );
+    const adminOneSession = await loginAndCaptureSession(
+      adminOneEmail,
+      adminOnePass,
+      'admin-one-agent',
+      '203.0.113.121',
+    );
+    const adminTwoSession = await loginAndCaptureSession(
+      adminTwoEmail,
+      adminTwoPass,
+      'admin-two-agent',
+      '203.0.113.122',
+    );
+
+    // ADMIN cannot create an ADMIN (403)
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${adminOneSession.accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.123')
+      .send({
+        email: `blocked-admin-${randomUUID()}@example.test`,
+        password: 'BlockedAdmin-Pass-1!',
+        role: SystemRoleEnum.ADMIN,
+      })
+      .expect(403);
+
+    // ADMIN cannot update or delete a peer ADMIN (403)
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/users/${adminTwo.id}`)
+      .set('Authorization', `Bearer ${adminOneSession.accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.124')
+      .send({ role: SystemRoleEnum.USER })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/users/${adminTwo.id}`)
+      .set('Authorization', `Bearer ${adminOneSession.accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.125')
+      .expect(403);
+
+    // SUPER_ADMIN demotes adminTwo to USER -> revokes PostgreSQL + Redis session immediately
+    await request(app.getHttpServer())
+      .patch(`/api/v1/admin/users/${adminTwo.id}`)
+      .set('Authorization', `Bearer ${superAdminSession.accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.126')
+      .send({ role: SystemRoleEnum.USER })
+      .expect(200);
+
+    // Demoted adminTwo's still-unexpired Bearer token immediately gets 401 on next request
+    await request(app.getHttpServer())
+      .get('/api/v1/users/me')
+      .set('Authorization', `Bearer ${adminTwoSession.accessToken}`)
+      .set('X-Forwarded-For', '203.0.113.127')
+      .expect(401);
+  });
+
+  it('caps existing-user signup/start AccountExists emails to 1 within 60s across distinct IPs', async () => {
+    const email = `existing-bomb-${randomUUID()}@example.test`;
+    await seedLoginUser(email, 'Existing-Bomb-Pass-1!');
+    mailQueue.add.mockClear();
+
+    for (let i = 0; i < 5; i++) {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/signup/start')
+        .set('X-Forwarded-For', `203.0.113.${140 + i}`)
+        .send({ email });
+      expect(res.status).toBe(202);
+    }
+
+    const accountExistsJobs = mailQueue.add.mock.calls.filter(
+      ([jobName]) => jobName === 'send-account-exists',
+    );
+    expect(accountExistsJobs).toHaveLength(1);
   });
 });
