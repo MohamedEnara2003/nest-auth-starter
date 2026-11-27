@@ -11,3 +11,10 @@ export interface OtpKeys {
   lock: string;
 }
 
+export type MailDispatchPurpose = 'account-exists' | 'password-reset';
+
+export interface MailDispatchSlot {
+  cooldownKey: string;
+  resendKey: string;
+  token: string;
+}

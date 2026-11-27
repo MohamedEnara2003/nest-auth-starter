@@ -2296,6 +2296,10 @@ describe('Auth HTTP integration', () => {
     const email = `reset-replacement-${randomUUID()}@example.test`;
     const user = await seedLoginUser(email, 'Reset-Replacement-Password-1!');
     const firstToken = await requestPasswordReset(email, '198.51.100.79');
+    const noticeId = pepper
+      .hash(HashPurpose.OTP, `${email}:notice:password-reset`)
+      .hash.toString('hex');
+    await redis.del(`otp:{${noticeId}}:cooldown`);
     const secondToken = await requestPasswordReset(email, '198.51.100.80');
     const tokens = await app
       .get(DataSource)
@@ -2315,7 +2319,7 @@ describe('Auth HTTP integration', () => {
       .expect(200);
   });
 
-  it('serializes concurrent reset-token issuance for the same user', async () => {
+  it('deduplicates concurrent reset-token issuance within the cooldown window for the same user', async () => {
     const email = `reset-request-race-${randomUUID()}@example.test`;
     const user = await seedLoginUser(email, 'Reset-Request-Race-Password-1!');
     const responses = await Promise.all([
@@ -2336,8 +2340,8 @@ describe('Auth HTTP integration', () => {
       .get(DataSource)
       .getRepository(PasswordResetTokenEntity)
       .find({ where: { userId: user.id } });
-    expect(tokens).toHaveLength(2);
-    expect(tokens.filter(({ usedAt }) => usedAt === null)).toHaveLength(1);
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]?.usedAt).toBeNull();
   });
 
   it('changes the password only after current-password verification and revokes other sessions', async () => {

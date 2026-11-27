@@ -268,6 +268,39 @@ describe('OtpService', () => {
     expect(OTP_SCRIPTS.request.sha).toMatch(/^[a-f0-9]{40}$/);
     expect(OTP_SCRIPTS.verify.sha).toMatch(/^[a-f0-9]{40}$/);
     expect(OTP_SCRIPTS.rollback.sha).toMatch(/^[a-f0-9]{40}$/);
+    expect(OTP_SCRIPTS.acquireMailSlot.sha).toMatch(/^[a-f0-9]{40}$/);
+    expect(OTP_SCRIPTS.rollbackMailSlot.sha).toMatch(/^[a-f0-9]{40}$/);
+  });
+
+  it('acquires and releases non-OTP mail dispatch slots with cluster hash tags', async () => {
+    cache.runScript
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(1);
+
+    const slot = await service.acquireMailSlot(
+      'Victim@Example.com',
+      'account-exists',
+    );
+    expect(slot).toMatchObject({
+      cooldownKey: expect.stringMatching(/^otp:\{[^}]+\}:cooldown$/),
+      resendKey: expect.stringMatching(/^otp:\{[^}]+\}:resend$/),
+      token: expect.any(String),
+    });
+
+    const suppressed = await service.acquireMailSlot(
+      'victim@example.com',
+      'account-exists',
+    );
+    expect(suppressed).toBeNull();
+
+    await service.releaseMailSlot(slot!);
+    expect(cache.runScript).toHaveBeenNthCalledWith(
+      3,
+      OTP_SCRIPTS.rollbackMailSlot,
+      [slot!.cooldownKey, slot!.resendKey],
+      [slot!.token],
+    );
   });
 });
 

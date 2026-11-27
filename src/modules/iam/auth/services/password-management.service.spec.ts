@@ -132,6 +132,14 @@ describe('PasswordManagementService', () => {
         recordInTransaction: vi.fn().mockResolvedValue(undefined),
         emitPostTx: vi.fn(),
       } as never,
+      {
+        acquireMailSlot: vi.fn().mockResolvedValue({
+          cooldownKey: 'cd',
+          resendKey: 'rs',
+          token: 'tok',
+        }),
+        releaseMailSlot: vi.fn().mockResolvedValue(undefined),
+      } as never,
     );
   });
 
@@ -313,5 +321,98 @@ describe('PasswordManagementService', () => {
       status: 401,
     });
     expect(credentials.createCredential).not.toHaveBeenCalled();
+  });
+
+  it('caps PasswordReset emails to 1 per 60s cooldown and 5 per hour for an existing user while returning { accepted: true }', async () => {
+    vi.useFakeTimers();
+    try {
+      usersService.findByNormalizedEmail.mockResolvedValue(activeUser);
+      const enqueuePasswordResetEmail = vi.fn().mockResolvedValue(undefined);
+      const invalidateUnusedForUser = vi.fn().mockResolvedValue(0);
+      const saveResetToken = vi.fn().mockResolvedValue({});
+
+      const cooldownUntilByKey = new Map<string, number>();
+      const resendStateByKey = new Map<string, { count: number; expiresAt: number }>();
+
+      const mockOtpService = {
+        acquireMailSlot: vi.fn(async (email: string, purpose: string) => {
+          const now = Date.now();
+          const key = `${email.trim().toLowerCase()}:${purpose}`;
+          if ((cooldownUntilByKey.get(key) ?? 0) > now) return null;
+          const prev = resendStateByKey.get(key);
+          const win =
+            !prev || prev.expiresAt <= now
+              ? { count: 0, expiresAt: now + 3_600_000 }
+              : prev;
+          win.count += 1;
+          resendStateByKey.set(key, win);
+          if (win.count > 5) return null;
+          cooldownUntilByKey.set(key, now + 60_000);
+          return { cooldownKey: `${key}:cd`, resendKey: `${key}:rs`, token: 't' };
+        }),
+        releaseMailSlot: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const resetService = new PasswordManagementService(
+        usersService as unknown as UsersService,
+        {
+          ...resetTokens,
+          invalidateUnusedForUser,
+          save: saveResetToken,
+          invalidateIfUnused: vi.fn().mockResolvedValue(true),
+        } as unknown as PasswordResetTokenRepository,
+        credentials as unknown as UserCredentialRepository,
+        credentialVerification as unknown as CredentialVerificationService,
+        hashing as unknown as HashingService,
+        {
+          ...pepper,
+          hash: vi.fn(() => ({ hash: Buffer.alloc(32, 7), version: 1 })),
+        } as unknown as PepperService,
+        transactions as unknown as TransactionService,
+        sessions as unknown as SessionsService,
+        { enqueuePasswordResetEmail } as unknown as MailProducer,
+        totpService as unknown as TotpService,
+        {
+          getOrThrow: vi.fn((k: string) =>
+            k === 'PASSWORD_RESET_TTL_SECONDS' ? 3600 : 'http://localhost:3000',
+          ),
+        } as unknown as ConfigService<EnvConfig, true>,
+        { securityEvent: vi.fn() } as unknown as AppLogger,
+        {
+          recordInTransaction: vi.fn().mockResolvedValue(undefined),
+          emitPostTx: vi.fn(),
+        } as never,
+        mockOtpService as never,
+      );
+
+      // 10 requests within 60s -> only 1 real 'send' payload & 1 token saved
+      for (let i = 0; i < 10; i++) {
+        const pending = resetService.requestPasswordReset('Jane@Example.test');
+        await vi.advanceTimersByTimeAsync(250);
+        await expect(pending).resolves.toEqual({ accepted: true });
+      }
+
+      const sendCallsInFirstMinute = enqueuePasswordResetEmail.mock.calls.filter(
+        ([arg]) => (arg as { type: string }).type === 'send',
+      );
+      expect(sendCallsInFirstMinute).toHaveLength(1);
+      expect(saveResetToken).toHaveBeenCalledTimes(1);
+
+      // Advance past 60s 6 more times within 3600s -> capped at 5 'send' emails total
+      for (let w = 0; w < 6; w++) {
+        await vi.advanceTimersByTimeAsync(61_000);
+        const pending = resetService.requestPasswordReset('jane@example.test');
+        await vi.advanceTimersByTimeAsync(250);
+        await expect(pending).resolves.toEqual({ accepted: true });
+      }
+
+      const totalSendCalls = enqueuePasswordResetEmail.mock.calls.filter(
+        ([arg]) => (arg as { type: string }).type === 'send',
+      );
+      expect(totalSendCalls).toHaveLength(5);
+      expect(saveResetToken).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

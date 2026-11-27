@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { getEnv } from '@config/configuration.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
@@ -13,8 +13,12 @@ import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { RequestScriptStatus, VerifyScriptStatus } from './enums/otp.enum.js';
 import { OTP_SCRIPTS } from './otp.scripts.js';
 import type { I18nPath } from '@common/i18n/generated/i18n.generated.js';
-import { OtpKeys, OtpRequestResult } from './interfaces/otp.interface.js';
-
+import {
+  type MailDispatchPurpose,
+  type MailDispatchSlot,
+  OtpKeys,
+  OtpRequestResult,
+} from './interfaces/otp.interface.js';
 
 @Injectable()
 export class OtpService {
@@ -118,6 +122,50 @@ export class OtpService {
       default:
         this.throwUnexpectedScriptStatus('verify', status);
     }
+  }
+
+  async acquireMailSlot(
+    email: string,
+    purpose: MailDispatchPurpose,
+  ): Promise<MailDispatchSlot | null> {
+    const normalizedEmail = this.normalize(email);
+    const id = this.pepperService
+      .hash(HashPurpose.OTP, `${normalizedEmail}:notice:${purpose}`)
+      .hash.toString('hex');
+    const cooldownKey = this.cache.buildKey(
+      `{${id}}:cooldown`,
+      REDIS_PREFIXES.OTP,
+    );
+    const resendKey = this.cache.buildKey(
+      `{${id}}:resend`,
+      REDIS_PREFIXES.OTP,
+    );
+    const token = randomUUID();
+
+    const acquired = await this.cache.runScript<number>(
+      OTP_SCRIPTS.acquireMailSlot,
+      [cooldownKey, resendKey],
+      [
+        token,
+        this.shortCooldownTime,
+        this.resendWindowTime,
+        this.maxResendCount,
+      ],
+    );
+
+    if (acquired !== 1) {
+      return null;
+    }
+
+    return { cooldownKey, resendKey, token };
+  }
+
+  async releaseMailSlot(slot: MailDispatchSlot): Promise<void> {
+    await this.cache.runScript<number>(
+      OTP_SCRIPTS.rollbackMailSlot,
+      [slot.cooldownKey, slot.resendKey],
+      [slot.token],
+    );
   }
 
   private throwRateLimited(message: I18nPath, pttlMs: number): never {

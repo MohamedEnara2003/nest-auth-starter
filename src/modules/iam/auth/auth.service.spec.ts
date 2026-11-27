@@ -19,6 +19,8 @@ describe('SignupService workflow', () => {
   let otpService: {
     requestOTP: ReturnType<typeof vi.fn>;
     verifyOTP: ReturnType<typeof vi.fn>;
+    acquireMailSlot: ReturnType<typeof vi.fn>;
+    releaseMailSlot: ReturnType<typeof vi.fn>;
   };
   let pepperService: { hash: ReturnType<typeof vi.fn> };
   let cache: {
@@ -60,6 +62,12 @@ describe('SignupService workflow', () => {
     otpService = {
       requestOTP: vi.fn(),
       verifyOTP: vi.fn(),
+      acquireMailSlot: vi.fn().mockResolvedValue({
+        cooldownKey: 'otp:{id}:cooldown',
+        resendKey: 'otp:{id}:resend',
+        token: 'slot-token',
+      }),
+      releaseMailSlot: vi.fn().mockResolvedValue(undefined),
     };
     pepperService = {
       hash: vi.fn((_purpose: HashPurpose, value: string) => ({
@@ -551,5 +559,65 @@ describe('SignupService workflow', () => {
       expect.any(String),
     );
     expect(cookieService.clearSignupToken).not.toHaveBeenCalled();
+  });
+
+  it('caps AccountExists emails to 1 per 60s cooldown and 5 per hour across repeated signupStart/signupResend calls while returning uniform responses', async () => {
+    vi.useFakeTimers();
+    try {
+      usersService.findByNormalizedEmail.mockResolvedValue({
+        id: 'existing-user-id',
+        displayName: 'Existing User',
+      });
+
+      const cooldownUntilByKey = new Map<string, number>();
+      const resendStateByKey = new Map<string, { count: number; expiresAt: number }>();
+      const slotTokenByKey = new Map<string, string>();
+
+      (otpService as Record<string, unknown>).acquireMailSlot = vi.fn(
+        async (email: string, purpose: string) => {
+          const now = Date.now();
+          const key = `${email.trim().toLowerCase()}:${purpose}`;
+          const cooldownUntil = cooldownUntilByKey.get(key) ?? 0;
+          if (cooldownUntil > now) return null;
+
+          const existingWindow = resendStateByKey.get(key);
+          const windowState =
+            !existingWindow || existingWindow.expiresAt <= now
+              ? { count: 0, expiresAt: now + 3_600_000 }
+              : existingWindow;
+          windowState.count += 1;
+          resendStateByKey.set(key, windowState);
+          if (windowState.count > 5) return null;
+
+          const token = `tok-${now}-${windowState.count}`;
+          cooldownUntilByKey.set(key, now + 60_000);
+          slotTokenByKey.set(key, token);
+          return { cooldownKey: `${key}:cd`, resendKey: `${key}:rs`, token };
+        },
+      );
+      (otpService as Record<string, unknown>).releaseMailSlot = vi.fn();
+
+      // 10 calls within 60s (5 signupStart + 5 signupResend) -> only 1 email enqueued
+      for (let i = 0; i < 10; i++) {
+        const call =
+          i % 2 === 0
+            ? service.signupStart('Existing@Example.com')
+            : service.signupResend('Existing@Example.com');
+        await vi.advanceTimersByTimeAsync(250);
+        await expect(call).resolves.toEqual({ status: 'sent', cooldownMs: 0 });
+      }
+      expect(mailProducer.enqueueAccountExistsEmail).toHaveBeenCalledTimes(1);
+
+      // Advance past 60s cooldown 6 more times within the same 3600s window -> capped at 5 total
+      for (let windowIdx = 0; windowIdx < 6; windowIdx++) {
+        await vi.advanceTimersByTimeAsync(61_000);
+        const call = service.signupStart('existing@example.com');
+        await vi.advanceTimersByTimeAsync(250);
+        await expect(call).resolves.toEqual({ status: 'sent', cooldownMs: 0 });
+      }
+      expect(mailProducer.enqueueAccountExistsEmail).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

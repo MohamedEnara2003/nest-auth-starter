@@ -29,6 +29,8 @@ import { AuthAuditEventType } from '@modules/iam/auth-audit/enums/auth-audit-eve
 import { AuthAuditOutcome } from '@modules/iam/auth-audit/enums/auth-audit-outcome.enum.js';
 import { AuthAuditSeverity } from '@modules/iam/auth-audit/enums/auth-audit-severity.enum.js';
 import { AuthAuditService } from '@modules/iam/auth-audit/services/auth-audit.service.js';
+import type { MailDispatchSlot } from '@modules/iam/otp/interfaces/otp.interface.js';
+import { OtpService } from '@modules/iam/otp/otp.service.js';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -60,6 +62,7 @@ export class PasswordManagementService {
     private readonly config: ConfigService<EnvConfig, true>,
     private readonly logger: AppLogger,
     private readonly authAudit: AuthAuditService,
+    private readonly otpService: OtpService,
   ) {}
 
   async requestPasswordReset(email: string): Promise<{ accepted: true }> {
@@ -70,8 +73,21 @@ export class PasswordManagementService {
         await this.usersService.findByNormalizedEmail(normalizedEmail);
       let payload: PasswordResetMailPayload = { type: 'noop' };
       let tokenLocator: string | undefined;
+      let mailSlot: MailDispatchSlot | null = null;
 
       if (user && user.status === UserStatus.ACTIVE && user.emailVerifiedAt) {
+        mailSlot = await this.otpService.acquireMailSlot(
+          normalizedEmail,
+          'password-reset',
+        );
+      }
+
+      if (
+        user &&
+        user.status === UserStatus.ACTIVE &&
+        user.emailVerifiedAt &&
+        mailSlot
+      ) {
         const locator = randomUUID();
         const secret = randomBytes(RESET_TOKEN_SECRET_BYTES).toString(
           'base64url',
@@ -128,6 +144,11 @@ export class PasswordManagementService {
       try {
         await this.mailProducer.enqueuePasswordResetEmail(payload);
       } catch (error) {
+        if (mailSlot) {
+          await this.otpService
+            .releaseMailSlot(mailSlot)
+            .catch(() => undefined);
+        }
         if (tokenLocator) {
           try {
             await this.resetTokens.invalidateIfUnused(tokenLocator, new Date());

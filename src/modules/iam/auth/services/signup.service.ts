@@ -83,10 +83,21 @@ export class SignupService {
         return { status: 'sent' as const, cooldownMs: 0 };
       }
 
-      await this.mailProducer.enqueueAccountExistsEmail({
-        email: normalizedEmail,
-        userName: user.displayName ?? undefined,
-      });
+      const slot = await this.otpService.acquireMailSlot(
+        normalizedEmail,
+        'account-exists',
+      );
+      if (slot) {
+        try {
+          await this.mailProducer.enqueueAccountExistsEmail({
+            email: normalizedEmail,
+            userName: user.displayName ?? undefined,
+          });
+        } catch (error) {
+          await this.otpService.releaseMailSlot(slot).catch(() => undefined);
+          throw error;
+        }
+      }
       return { status: 'sent' as const, cooldownMs: 0 };
     } finally {
       const remainingMs =
