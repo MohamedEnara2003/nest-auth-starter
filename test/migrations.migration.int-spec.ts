@@ -11,7 +11,7 @@ import { AddTotpAndRecoveryCodes1770000000003 } from '../src/infrastructure/data
 import { ResetLegacyEmailOtpTwoFactor1770000000004 } from '../src/infrastructure/database/migrations/1770000000004-ResetLegacyEmailOtpTwoFactor.js';
 import { AddOAuthUnlinkedSessionRevokeReason1770000000005 } from '../src/infrastructure/database/migrations/1770000000005-AddOAuthUnlinkedSessionRevokeReason.js';
 import { AddAuthAuditLogs1770000000006 } from '../src/infrastructure/database/migrations/1770000000006-AddAuthAuditLogs.js';
-import { LegacyTwoFactorResetNotifier } from '../src/modules/users/services/legacy-two-factor-reset-notifier.service.js';
+import { LegacyTwoFactorResetNotifier } from '../src/modules/iam/users/services/legacy-two-factor-reset-notifier.service.js';
 
 describe('database migrations', () => {
   it('builds the entity schema from all migrations without production synchronization', async () => {

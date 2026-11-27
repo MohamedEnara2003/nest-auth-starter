@@ -1,11 +1,11 @@
 import { DataSource, QueryFailedError } from 'typeorm';
 import { getDataSourceOptions } from '../src/infrastructure/database/data-source.js';
-import { OAuthProvider } from '../src/modules/oauth/enums/oauth-provider.enum.js';
-import { UserCredentialEntity } from '../src/modules/credentials/entities/user-credential.entity.js';
-import { UserCredentialRepository } from '../src/modules/credentials/repositories/user-credential.repository.js';
-import { UserOAuthAccountEntity } from '../src/modules/oauth/entities/user-oauth-account.entity.js';
-import { UserOAuthAccountRepository } from '../src/modules/oauth/repositories/user-oauth-account.repository.js';
-import { UserEntity } from '../src/modules/users/entities/user.entity.js';
+import { OAuthProvider } from '../src/modules/iam/oauth/enums/oauth-provider.enum.js';
+import { UserCredentialEntity } from '../src/modules/iam/credentials/entities/user-credential.entity.js';
+import { UserCredentialRepository } from '../src/modules/iam/credentials/repositories/user-credential.repository.js';
+import { UserOAuthAccountEntity } from '../src/modules/iam/oauth/entities/user-oauth-account.entity.js';
+import { UserOAuthAccountRepository } from '../src/modules/iam/oauth/repositories/user-oauth-account.repository.js';
+import { UserEntity } from '../src/modules/iam/users/entities/user.entity.js';
 
 describe('OAuth account and credential repositories (PostgreSQL)', () => {
   let dataSource: DataSource;

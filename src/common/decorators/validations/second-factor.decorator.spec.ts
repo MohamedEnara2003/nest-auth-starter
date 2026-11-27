@@ -1,8 +1,8 @@
 import { CustomValidationPipe } from '@common/pipes/custom-validation.pipe.js';
-import { ChangePasswordDto } from '@modules/auth/dtos/change-password.dto.js';
-import { DeleteAccountDto } from '@modules/users/dtos/delete-account.dto.js';
-import { DisableTwoFactorDto } from '@modules/users/dtos/disable-two-factor.dto.js';
-import { RequestEmailChangeDto } from '@modules/users/dtos/request-email-change.dto.js';
+import { ChangePasswordDto } from '@modules/iam/auth/dtos/change-password.dto.js';
+import { DeleteAccountDto } from '@modules/iam/users/dtos/delete-account.dto.js';
+import { DisableTwoFactorDto } from '@modules/iam/users/dtos/disable-two-factor.dto.js';
+import { RequestEmailChangeDto } from '@modules/iam/users/dtos/request-email-change.dto.js';
 
 describe('Second-factor DTO validation decorators', () => {
   const pipe = new CustomValidationPipe();

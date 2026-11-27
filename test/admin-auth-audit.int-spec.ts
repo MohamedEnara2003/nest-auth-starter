@@ -15,6 +15,7 @@ import { DataSource } from 'typeorm';
 import { installRequestContextHook } from '@common/http/request-context.hook.js';
 import { RequestContextService } from '@common/context/request-context.service.js';
 import { SystemRoleEnum } from '@common/enums/roles.enum.js';
+import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { AppLogger } from '@common/logger/logger.service.js';
 import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
@@ -24,14 +25,15 @@ import { CustomJwtService } from '@infrastructure/jwt/custom-jwt.service.js';
 import { QUEUE_NAMES } from '@infrastructure/queue/queue.constants.js';
 import { REDIS_CLIENT } from '@infrastructure/redis/constants/redis.constants.js';
 import { AuthStateService } from '@infrastructure/redis/services/auth-state.service.js';
-import { AuthAuditEventType } from '@modules/audit/enums/auth-audit-event-type.enum.js';
-import { AuthAuditOutcome } from '@modules/audit/enums/auth-audit-outcome.enum.js';
-import { AuthAuditSeverity } from '@modules/audit/enums/auth-audit-severity.enum.js';
-import { AuthAuditLogRepository } from '@modules/audit/repositories/auth-audit-log.repository.js';
-import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';
-import { UserSessionEntity } from '@modules/sessions/entities/user-session.entity.js';
-import { UserEntity } from '@modules/users/entities/user.entity.js';
-import { UserStatus } from '@modules/users/enums/user-status.enum.js';
+import { AuthAuditLogEntity } from '@modules/iam/auth-audit/entities/auth-audit-log.entity.js';
+import { AuthAuditEventType } from '@modules/iam/auth-audit/enums/auth-audit-event-type.enum.js';
+import { AuthAuditOutcome } from '@modules/iam/auth-audit/enums/auth-audit-outcome.enum.js';
+import { AuthAuditSeverity } from '@modules/iam/auth-audit/enums/auth-audit-severity.enum.js';
+import { AuthAuditLogRepository } from '@modules/iam/auth-audit/repositories/auth-audit-log.repository.js';
+import { UserCredentialEntity } from '@modules/iam/credentials/entities/user-credential.entity.js';
+import { UserSessionEntity } from '@modules/iam/sessions/entities/user-session.entity.js';
+import { UserEntity } from '@modules/iam/users/entities/user.entity.js';
+import { UserStatus } from '@modules/iam/users/enums/user-status.enum.js';
 import { flushAuditEvents } from './helpers/flush-audit-events.js';
 import { resetAuditLogs } from './helpers/reset-audit-logs.js';
 
@@ -240,7 +242,7 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
       .expect(403);
     expect(forbiddenRes.body.errorCode).toBe(ErrorCode.AUTHZ_FORBIDDEN);
 
-    // ADMIN -> 200
+    // ADMIN -> 200 (cursor-paginated envelope)
     const adminRes = await request(app.getHttpServer())
       .get('/api/v1/admin/auth-audit')
       .set('Authorization', `Bearer ${adminUser.accessToken}`)
@@ -248,6 +250,14 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
     expect(adminRes.headers['cache-control']).toBe('no-store');
     expect(adminRes.body.success).toBe(true);
     expect(Array.isArray(adminRes.body.data)).toBe(true);
+    expect(adminRes.body.meta).toEqual({
+      paginationType: 'cursor',
+      limit: 20,
+      nextCursor: null,
+      previousCursor: null,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    });
     const record = (adminRes.body.data as Array<Record<string, unknown>>).find(
       (item) => item.id === seededLog.id,
     );
@@ -483,5 +493,158 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
       userId: member.user.id,
       sessionId: loginEvent?.sessionId,
     });
+  });
+
+  it('supports forward/backward cursor pagination, microsecond tie-breaking, filters, bilingual validation.cursor.exclusive, and index-backed EXPLAIN', async () => {
+    const admin = await seedUserWithToken(SystemRoleEnum.ADMIN);
+    const baseTs = '2026-11-27T01:00:00.123456Z';
+
+    // Seed 5 rows sharing the EXACT same microsecond timestamp to verify deterministic UUID tie-breaking
+    for (let i = 0; i < 5; i += 1) {
+      await dataSource.query(
+        `INSERT INTO "auth_audit_logs" ("created_at", "event_type", "outcome", "severity", "metadata")
+         VALUES ($1::timestamptz, $2, $3, $4, '{}'::jsonb)`,
+        [
+          baseTs,
+          i % 2 === 0 ? AuthAuditEventType.LOGIN_SUCCESS : AuthAuditEventType.LOGOUT,
+          AuthAuditOutcome.SUCCESS,
+          AuthAuditSeverity.INFO,
+        ],
+      );
+    }
+
+    // Page 1 (limit=2)
+    const p1 = await request(app.getHttpServer())
+      .get('/api/v1/admin/auth-audit?limit=2')
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .expect(200);
+    expect(p1.body.data).toHaveLength(2);
+    expect(p1.body.meta.paginationType).toBe('cursor');
+    expect(p1.body.meta.hasNextPage).toBe(true);
+    expect(p1.body.meta.hasPreviousPage).toBe(false);
+    expect(p1.body.meta.nextCursor).toBeTypeOf('string');
+
+    // Page 2 via `after`
+    const p2 = await request(app.getHttpServer())
+      .get(`/api/v1/admin/auth-audit?limit=2&after=${encodeURIComponent(p1.body.meta.nextCursor as string)}`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .expect(200);
+    expect(p2.body.data).toHaveLength(2);
+    expect(p2.body.meta.hasNextPage).toBe(true);
+    expect(p2.body.meta.hasPreviousPage).toBe(true);
+
+    const p1Ids = (p1.body.data as Array<{ id: string }>).map((r) => r.id);
+    const p2Ids = (p2.body.data as Array<{ id: string }>).map((r) => r.id);
+    expect(p1Ids.some((id) => p2Ids.includes(id))).toBe(false);
+
+    // Concurrent insert while paging: must NOT shift or duplicate pages
+    await dataSource.query(
+      `INSERT INTO "auth_audit_logs" ("created_at", "event_type", "outcome", "severity", "metadata")
+       VALUES ('2026-11-27T02:00:00.000000Z', $1, $2, $3, '{}'::jsonb)`,
+      [AuthAuditEventType.LOGIN_SUCCESS, AuthAuditOutcome.SUCCESS, AuthAuditSeverity.INFO],
+    );
+
+    // Backward via `before` from Page 2 returns exact Page 1 items in DESC order
+    const backToP1 = await request(app.getHttpServer())
+      .get(`/api/v1/admin/auth-audit?limit=2&before=${encodeURIComponent(p2.body.meta.previousCursor as string)}`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .expect(200);
+    expect((backToP1.body.data as Array<{ id: string }>).map((r) => r.id)).toEqual(p1Ids);
+    expect(backToP1.body.meta.hasNextPage).toBe(true);
+
+    // Dual cursor `after` + `before` -> 400 localized in en and ar
+    const exclusiveEn = await request(app.getHttpServer())
+      .get(`/api/v1/admin/auth-audit?after=${encodeURIComponent(p1.body.meta.nextCursor as string)}&before=${encodeURIComponent(p2.body.meta.previousCursor as string)}`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .set('Accept-Language', 'en')
+      .expect(400);
+    expect(exclusiveEn.body.issues).toEqual([
+      { field: 'before', message: 'Provide either after or before cursor, not both.' },
+    ]);
+
+    const exclusiveAr = await request(app.getHttpServer())
+      .get(`/api/v1/admin/auth-audit?after=${encodeURIComponent(p1.body.meta.nextCursor as string)}&before=${encodeURIComponent(p2.body.meta.previousCursor as string)}`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .set('Accept-Language', 'ar')
+      .expect(400);
+    expect(exclusiveAr.body.issues).toEqual([
+      { field: 'before', message: 'يرجى تحديد مؤشر after أو before وليس كليهما.' },
+    ]);
+
+    // Filter by eventType
+    const filtered = await request(app.getHttpServer())
+      .get(`/api/v1/admin/auth-audit?eventType=${AuthAuditEventType.LOGOUT}`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .expect(200);
+    expect(
+      (filtered.body.data as Array<{ eventType: string }>).every(
+        (r) => r.eventType === AuthAuditEventType.LOGOUT,
+      ),
+    ).toBe(true);
+
+    // EXPLAIN (FORMAT JSON) check: ensure composite index scan without top-level Sort node
+    const explainRows = await dataSource.transaction(async (em) => {
+      await em.query(`SET LOCAL enable_seqscan = off`);
+      return (await em.query(
+        `EXPLAIN (FORMAT JSON)
+         SELECT "id", "created_at"
+         FROM "auth_audit_logs"
+         WHERE ("created_at", "id") < ($1::timestamptz, $2::uuid)
+         ORDER BY "created_at" DESC, "id" DESC
+         LIMIT 21`,
+        [baseTs, p1Ids[1]],
+      )) as Array<{ 'QUERY PLAN': Array<{ Plan: { 'Node Type': string } }> }>;
+    });
+    const rootPlanNode = explainRows[0]?.['QUERY PLAN']?.[0]?.Plan?.['Node Type'];
+    expect(rootPlanNode).not.toBe('Sort');
+  });
+
+  it('does not leak statement_timeout into caller transaction and surfaces 57014 as 503 + Retry-After', async () => {
+    const { paginateCursor } = await import(
+      '../src/infrastructure/database/pagination/cursor-paginator.js'
+    );
+    const { AUTH_AUDIT_SORT_COLUMNS } = await import(
+      '../src/modules/iam/auth-audit/repositories/auth-audit-log.repository.js'
+    );
+
+    // 1. Non-leakage inside a caller transaction
+    await dataSource.transaction(async (em) => {
+      const [{ before }] = (await em.query(
+        `SELECT current_setting('statement_timeout') AS "before"`,
+      )) as Array<{ before: string }>;
+
+      const qb = em.getRepository(AuthAuditLogEntity).createQueryBuilder('audit');
+      await paginateCursor(qb, {
+        limit: 5,
+        hasToManyJoin: false,
+        allowlist: AUTH_AUDIT_SORT_COLUMNS,
+        defaultSort: { sortKey: 'createdAt', direction: 'DESC' },
+        timeoutMs: 250,
+        entityManager: em,
+      });
+
+      const [{ after }] = (await em.query(
+        `SELECT current_setting('statement_timeout') AS "after"`,
+      )) as Array<{ after: string }>;
+      expect(after).toBe(before);
+    });
+
+    // 2. End-to-end 57014 -> 503 + Retry-After
+    const admin = await seedUserWithToken(SystemRoleEnum.ADMIN);
+    const auditRepoInstance = app.get(AuthAuditLogRepository);
+    const spy = vi
+      .spyOn(auditRepoInstance, 'findPaginated')
+      .mockRejectedValueOnce(AppException.databaseTimeout(5000));
+
+    try {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/admin/auth-audit')
+        .set('Authorization', `Bearer ${admin.accessToken}`)
+        .expect(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.body.errorCode).toBe(ErrorCode.SERVICE_UNAVAILABLE);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

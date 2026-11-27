@@ -18,6 +18,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { I18nContext } from 'nestjs-i18n';
 import { I18nPath } from '@common/i18n/generated/i18n.generated.js';
+import { VALIDATION_MESSAGE_KEY } from '@common/pipes/custom-validation.pipe.js';
 import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
 
 const ERROR_KEY_BY_STATUS: Partial<
@@ -146,9 +147,7 @@ export class AllExceptionFilter implements ExceptionFilter {
         ? {
             issues: await Promise.all(
               issues.map(async (issue) => {
-                const issueKey = /^validation\.[A-Za-z0-9_]+\.invalid$/.test(
-                  issue.message,
-                )
+                const issueKey = VALIDATION_MESSAGE_KEY.test(issue.message)
                   ? (issue.message as I18nPath)
                   : 'validation.invalid';
                 const translated = await this.i18n.t(issueKey, {
@@ -179,7 +178,6 @@ export class AllExceptionFilter implements ExceptionFilter {
         { requestId, statusCode, path: safePath },
       );
     }
-
     this.httpAdapter.httpAdapter.reply(response, errorResponse, statusCode);
   }
 }

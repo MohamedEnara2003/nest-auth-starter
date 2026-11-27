@@ -3,15 +3,15 @@ import { DataSource, QueryFailedError } from 'typeorm';
 import { AppLogger } from '@common/logger/logger.service.js';
 import type { EnvConfig } from '@config/env.schema.js';
 import { getDataSourceOptions } from '@infrastructure/database/data-source.js';
-import { AUDIT_METADATA_MAX_BYTES } from '@modules/audit/constants/audit.constants.js';
-import { AuthAuditLogEntity } from '@modules/audit/entities/auth-audit-log.entity.js';
-import { AuthAuditEventType } from '@modules/audit/enums/auth-audit-event-type.enum.js';
-import { AuthAuditOutcome } from '@modules/audit/enums/auth-audit-outcome.enum.js';
-import { AuthAuditSeverity } from '@modules/audit/enums/auth-audit-severity.enum.js';
-import type { AppendAuthAuditLogInput } from '@modules/audit/interfaces/auth-audit.interface.js';
-import { AuthAuditLogRepository } from '@modules/audit/repositories/auth-audit-log.repository.js';
-import { AuditMetadataSanitizer } from '@modules/audit/services/audit-metadata-sanitizer.service.js';
-import { AuthAuditMaintenanceService } from '@modules/audit/services/auth-audit-maintenance.service.js';
+import { AUDIT_METADATA_MAX_BYTES } from '@modules/iam/auth-audit/constants/audit.constants.js';
+import { AuthAuditLogEntity } from '@modules/iam/auth-audit/entities/auth-audit-log.entity.js';
+import { AuthAuditEventType } from '@modules/iam/auth-audit/enums/auth-audit-event-type.enum.js';
+import { AuthAuditOutcome } from '@modules/iam/auth-audit/enums/auth-audit-outcome.enum.js';
+import { AuthAuditSeverity } from '@modules/iam/auth-audit/enums/auth-audit-severity.enum.js';
+import type { AppendAuthAuditLogInput } from '@modules/iam/auth-audit/interfaces/auth-audit.interface.js';
+import { AuthAuditLogRepository } from '@modules/iam/auth-audit/repositories/auth-audit-log.repository.js';
+import { AuditMetadataSanitizer } from '@modules/iam/auth-audit/services/audit-metadata-sanitizer.service.js';
+import { AuthAuditMaintenanceService } from '@modules/iam/auth-audit/services/auth-audit-maintenance.service.js';
 import { resetAuditLogs } from './helpers/reset-audit-logs.js';
 
 function pgErrorCode(error: unknown): string | undefined {

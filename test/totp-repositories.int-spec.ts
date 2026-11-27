@@ -1,10 +1,10 @@
 import { DataSource } from 'typeorm';
 import { getDataSourceOptions } from '../src/infrastructure/database/data-source.js';
-import { UserEntity } from '../src/modules/users/entities/user.entity.js';
-import { UserTotpCredentialEntity } from '../src/modules/totp/entities/user-totp-credential.entity.js';
-import { UserRecoveryCodeEntity } from '../src/modules/totp/entities/user-recovery-code.entity.js';
-import { UserTotpCredentialRepository } from '../src/modules/totp/repositories/user-totp-credential.repository.js';
-import { UserRecoveryCodeRepository } from '../src/modules/totp/repositories/user-recovery-code.repository.js';
+import { UserEntity } from '../src/modules/iam/users/entities/user.entity.js';
+import { UserTotpCredentialEntity } from '../src/modules/iam/totp/entities/user-totp-credential.entity.js';
+import { UserRecoveryCodeEntity } from '../src/modules/iam/totp/entities/user-recovery-code.entity.js';
+import { UserTotpCredentialRepository } from '../src/modules/iam/totp/repositories/user-totp-credential.repository.js';
+import { UserRecoveryCodeRepository } from '../src/modules/iam/totp/repositories/user-recovery-code.repository.js';
 
 describe('TOTP and recovery code repositories (PostgreSQL)', () => {
   let dataSource: DataSource;

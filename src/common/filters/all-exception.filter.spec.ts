@@ -18,6 +18,8 @@ describe('AllExceptionFilter', () => {
     'error.internalError': 'An unexpected error occurred.',
     'validation.invalid': 'The provided value is invalid.',
     'validation.email.invalid': 'Email address is invalid.',
+    'validation.cursor.exclusive': 'Provide either after or before cursor, not both.',
+    'error.databaseTimeout': 'The database query timed out. Please try again shortly.',
   };
   const i18n = {
     t: vi.fn(async (key: string) => translations[key] ?? key),
@@ -288,6 +290,45 @@ describe('AllExceptionFilter', () => {
         requestId: 'request-oauth',
         path: '/api/v1/auth/oauth/google/callback',
       }),
+    );
+  });
+
+  it('translates multi-segment validation.cursor.exclusive keys instead of falling back to validation.invalid', async () => {
+    await filter.catch(
+      AppException.validationFailed([
+        { field: 'before', message: 'validation.cursor.exclusive' },
+      ]),
+      host,
+    );
+
+    expect(reply).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        statusCode: HttpStatus.BAD_REQUEST,
+        errorCode: ErrorCode.VALIDATION_FAILED,
+        issues: [
+          {
+            field: 'before',
+            message: 'Provide either after or before cursor, not both.',
+          },
+        ],
+      }),
+      HttpStatus.BAD_REQUEST,
+    );
+  });
+
+  it('maps AppException.databaseTimeout with retryAfterMs to 503 + Retry-After', async () => {
+    await filter.catch(AppException.databaseTimeout(5000), host);
+
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '5');
+    expect(reply).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        errorCode: ErrorCode.SERVICE_UNAVAILABLE,
+        message: 'The database query timed out. Please try again shortly.',
+      }),
+      HttpStatus.SERVICE_UNAVAILABLE,
     );
   });
 });

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { API_PREFIX } from '@common/constants/api.constants.js';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from '@common/constants/password.constants.js';
 import { isValidCidr } from '@common/utils/cidr.util.js';
 
 /* -------------------------------------------------------------------------- */
@@ -106,6 +110,25 @@ const optionalNonEmptyString = () =>
     z.string().trim().min(1).optional(),
   );
 
+const optionalBootstrapEmail = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim() === ''
+      ? undefined
+      : typeof value === 'string'
+        ? value.trim()
+        : value,
+  z.email().optional(),
+);
+
+const optionalBootstrapPassword = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .min(PASSWORD_MIN_LENGTH)
+    .max(PASSWORD_MAX_LENGTH)
+    .optional(),
+);
+
 /** Duration string like "15m", "30d". */
 const duration = (name: string, example: string) =>
   z.string().regex(/^\d+[smhd]$/, {
@@ -122,6 +145,17 @@ const jwtExpiry = (name: string, example: string) =>
     .refine((value) => Number.parseInt(value, 10) > 0, {
       error: `${name} must be greater than zero`,
     });
+
+const optionalEnvBoolean = () =>
+  z.preprocess((value) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value !== 'string') return value;
+    const normalised = value.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(normalised)) return true;
+    if (['false', '0', 'no', 'off'].includes(normalised)) return false;
+    return value;
+  }, z.boolean().optional());
 
 /* -------------------------------------------------------------------------- */
 /*  Section shapes                                                            */
@@ -141,12 +175,19 @@ const appShape = {
     z.url({ error: 'APP_URL must be a valid URL' }),
   ),
   CORS_ORIGINS: z.string().default(''),
+  SWAGGER_ENABLED: optionalEnvBoolean(),
 };
 
 const databaseShape = {
   DB_URL: requiredString('DB_URL'),
   ALLOW_INSECURE_INTERNAL_NETWORK: envBoolean(false),
   TRANSACTION_NESTED_GUARD: z.enum(['throw', 'log']).optional(),
+};
+
+const superAdminBootstrapShape = {
+  SUPER_ADMIN_EMAIL: optionalBootstrapEmail,
+  SUPER_ADMIN_PASS: optionalBootstrapPassword,
+  SUPER_ADMIN_NAME: optionalNonEmptyString(),
 };
 
 const jwtShape = {
@@ -429,6 +470,7 @@ export type MailEnv = z.infer<typeof mailEnvSchema>;
 const CoreEnvSchema = z.object({
   ...appShape,
   ...databaseShape,
+  ...superAdminBootstrapShape,
   ...jwtShape,
   ...cryptoShape,
   ...argon2Shape,
@@ -747,6 +789,7 @@ export const EnvSchema = z
       TRANSACTION_NESTED_GUARD:
         data.TRANSACTION_NESTED_GUARD ??
         (data.NODE_ENV === 'production' ? 'log' : 'throw'),
+      SWAGGER_ENABLED: data.SWAGGER_ENABLED ?? data.NODE_ENV !== 'production',
     };
   });
 

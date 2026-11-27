@@ -102,6 +102,16 @@ export class AppException extends HttpException {
     return new AppException(code, HttpStatus.SERVICE_UNAVAILABLE, message);
   }
 
+  static databaseTimeout(retryAfterMs?: number): AppException {
+    return new AppException(
+      ErrorCode.SERVICE_UNAVAILABLE,
+      HttpStatus.SERVICE_UNAVAILABLE,
+      'error.databaseTimeout',
+      undefined,
+      { retryAfterMs },
+    );
+  }
+
   static unprocessableEntity(
     code: ErrorCode,
     message: I18nPath = 'error.unprocessableEntity',

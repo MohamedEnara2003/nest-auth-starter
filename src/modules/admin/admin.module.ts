@@ -1,8 +1,0 @@
-import { Module } from '@nestjs/common';
-import { AdminAuthAuditModule } from './auth-audit/admin-auth-audit.module.js';
-
-@Module({
-  imports: [AdminAuthAuditModule],
-  controllers: [],
-})
-export class AdminModule {}

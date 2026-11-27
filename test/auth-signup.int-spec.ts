@@ -23,17 +23,17 @@ import {
   REDIS_CLIENT,
   REDIS_PREFIXES,
 } from '@infrastructure/redis/constants/redis.constants.js';
-import { AuthModule } from '@modules/auth/auth.module.js';
-import { AuthService } from '@modules/auth/auth.service.js';
+import { AuthModule } from '@modules/iam/auth/auth.module.js';
+import { AuthService } from '@modules/iam/auth/auth.service.js';
 import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
-import { UserCredentialRepository } from '@modules/credentials/repositories/user-credential.repository.js';
-import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';
-import { UserEntity } from '@modules/users/entities/user.entity.js';
-import { UsersService } from '@modules/users/users.service.js';
-import { UserStatus } from '@modules/users/enums/user-status.enum.js';
-import { UserSessionEntity } from '@modules/sessions/entities/user-session.entity.js';
-import { SessionsService } from '@modules/sessions/sessions.service.js';
-import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
+import { UserCredentialRepository } from '@modules/iam/credentials/repositories/user-credential.repository.js';
+import { UserCredentialEntity } from '@modules/iam/credentials/entities/user-credential.entity.js';
+import { UserEntity } from '@modules/iam/users/entities/user.entity.js';
+import { UsersService } from '@modules/iam/users/users.service.js';
+import { UserStatus } from '@modules/iam/users/enums/user-status.enum.js';
+import { UserSessionEntity } from '@modules/iam/sessions/entities/user-session.entity.js';
+import { SessionsService } from '@modules/iam/sessions/sessions.service.js';
+import { SessionRevokeReason } from '@modules/iam/sessions/enums/session-revoke-reason.enum.js';
 import { AuthStateService } from '@infrastructure/redis/services/auth-state.service.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { ConfigModule } from '@config/config.module.js';

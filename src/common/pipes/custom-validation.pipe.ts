@@ -2,7 +2,8 @@ import { Injectable, ValidationError } from '@nestjs/common';
 import { ValidationPipe } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 
-const VALIDATION_MESSAGE_KEY = /^validation\.[A-Za-z0-9_]+\.invalid$/;
+export const VALIDATION_MESSAGE_KEY =
+  /^validation\.[A-Za-z0-9_.]+\.(?:invalid|exclusive)$/;
 
 @Injectable()
 export class CustomValidationPipe extends ValidationPipe {

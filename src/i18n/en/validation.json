@@ -48,6 +48,25 @@
   "page": {
     "invalid": "Page must be a number."
   },
+  "limit": {
+    "invalid": "Limit must be an integer between 1 and 100."
+  },
+  "after": {
+    "invalid": "After cursor is invalid."
+  },
+  "before": {
+    "invalid": "Before cursor is invalid."
+  },
+  "cursor": {
+    "invalid": "Cursor is invalid.",
+    "exclusive": "Provide either after or before cursor, not both."
+  },
+  "sortBy": {
+    "invalid": "Sort field is invalid."
+  },
+  "sortOrder": {
+    "invalid": "Sort order must be ASC or DESC."
+  },
   "provider": {
     "invalid": "OAuth provider is invalid."
   },

@@ -1,5 +1,5 @@
 import type { INestApplicationContext } from '@nestjs/common';
-import { AuthAuditListener } from '@modules/audit/listeners/auth-audit.listener.js';
+import { AuthAuditListener } from '@modules/iam/auth-audit/listeners/auth-audit.listener.js';
 
 export async function flushAuditEvents(
   app: INestApplicationContext,

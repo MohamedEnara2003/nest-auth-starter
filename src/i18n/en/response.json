@@ -35,6 +35,13 @@
     "authAudit": {
       "listRetrieved": "Authentication audit logs retrieved successfully.",
       "retrieved": "Authentication audit log retrieved successfully."
+    },
+    "users": {
+      "listRetrieved": "Users retrieved successfully.",
+      "retrieved": "User retrieved successfully.",
+      "created": "User created successfully.",
+      "updated": "User updated successfully.",
+      "deleted": "User deleted successfully."
     }
   },
   "health": {

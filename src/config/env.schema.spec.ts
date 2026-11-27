@@ -43,6 +43,28 @@ describe('environment validation', () => {
     });
   });
 
+  it('keeps Super Admin bootstrap values optional and validates supplied values', () => {
+    expect(validateEnv(validEnv)).not.toHaveProperty('SUPER_ADMIN_EMAIL');
+    expect(
+      validateEnv({
+        ...validEnv,
+        SUPER_ADMIN_EMAIL: 'root@example.com',
+        SUPER_ADMIN_PASS: 'StrongPass-123!',
+        SUPER_ADMIN_NAME: 'Root Admin',
+      }),
+    ).toMatchObject({
+      SUPER_ADMIN_EMAIL: 'root@example.com',
+      SUPER_ADMIN_PASS: 'StrongPass-123!',
+      SUPER_ADMIN_NAME: 'Root Admin',
+    });
+    expect(() =>
+      validateEnv({ ...validEnv, SUPER_ADMIN_EMAIL: 'not-an-email' }),
+    ).toThrow('SUPER_ADMIN_EMAIL');
+    expect(() =>
+      validateEnv({ ...validEnv, SUPER_ADMIN_PASS: 'short' }),
+    ).toThrow('SUPER_ADMIN_PASS');
+  });
+
   it('normalizes escaped newlines in PEM environment values', () => {
     const config = validateEnv({
       ...validEnv,
@@ -572,5 +594,30 @@ describe('environment validation', () => {
       SMTP_PASSWORD: 'secret',
     });
     expect(prodDefaults.TRANSACTION_NESTED_GUARD).toBe('log');
+    expect(prodDefaults.SWAGGER_ENABLED).toBe(false);
+    expect(defaults.SWAGGER_ENABLED).toBe(true);
+    expect(
+      validateEnv({ ...validEnv, SWAGGER_ENABLED: 'false' }).SWAGGER_ENABLED,
+    ).toBe(false);
+    expect(
+      validateEnv({
+        ...productionEnvForSwagger(validEnv),
+        SWAGGER_ENABLED: 'true',
+      }).SWAGGER_ENABLED,
+    ).toBe(true);
   });
 });
+
+function productionEnvForSwagger(base: typeof validEnv) {
+  return {
+    ...base,
+    NODE_ENV: 'production',
+    DB_URL: 'postgresql://localhost:5432/auth?sslmode=verify-full',
+    REDIS_URL: 'rediss://localhost:6379',
+    MAIL_PROVIDER: 'smtp',
+    SMTP_HOST: 'smtp.example.test',
+    SMTP_PORT: '465',
+    SMTP_USER: 'mailer',
+    SMTP_PASSWORD: 'secret',
+  };
+}

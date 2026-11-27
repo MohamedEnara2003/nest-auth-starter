@@ -17,14 +17,14 @@ import { PepperService } from '@infrastructure/crypto/services/pepper.service.js
 import { CustomJwtModule } from '@infrastructure/jwt/custom-jwt.module.js';
 import { QUEUE_NAMES } from '@infrastructure/queue/queue.constants.js';
 import { REDIS_CLIENT } from '@infrastructure/redis/constants/redis.constants.js';
-import { AuthModule } from '@modules/auth/auth.module.js';
-import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
-import { UserSessionEntity } from '@modules/sessions/entities/user-session.entity.js';
-import { SessionsService } from '@modules/sessions/sessions.service.js';
-import { SessionMaintenanceService } from '@modules/sessions/services/session-maintenance.service.js';
+import { AuthModule } from '@modules/iam/auth/auth.module.js';
+import { SessionRevokeReason } from '@modules/iam/sessions/enums/session-revoke-reason.enum.js';
+import { UserSessionEntity } from '@modules/iam/sessions/entities/user-session.entity.js';
+import { SessionsService } from '@modules/iam/sessions/sessions.service.js';
+import { SessionMaintenanceService } from '@modules/iam/sessions/services/session-maintenance.service.js';
 import { AuthStateService } from '@infrastructure/redis/services/auth-state.service.js';
-import { UserEntity } from '@modules/users/entities/user.entity.js';
-import { UsersService } from '@modules/users/users.service.js';
+import { UserEntity } from '@modules/iam/users/entities/user.entity.js';
+import { UsersService } from '@modules/iam/users/users.service.js';
 
 @Global()
 @Module({

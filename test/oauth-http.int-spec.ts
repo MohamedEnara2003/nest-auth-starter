@@ -26,15 +26,15 @@ import { CustomJwtService } from '@infrastructure/jwt/custom-jwt.service.js';
 import { MailJobName } from '@infrastructure/mail/types/mail.types.js';
 import { QUEUE_NAMES } from '@infrastructure/queue/queue.constants.js';
 import { REDIS_CLIENT } from '@infrastructure/redis/constants/redis.constants.js';
-import { OAuthProvider } from '@modules/oauth/enums/oauth-provider.enum.js';
-import { UserCredentialEntity } from '@modules/credentials/entities/user-credential.entity.js';
-import { UserOAuthAccountEntity } from '@modules/oauth/entities/user-oauth-account.entity.js';
-import { GoogleOidcClientService } from '@modules/oauth/services/google-oidc-client.service.js';
-import { SessionRevokeReason } from '@modules/sessions/enums/session-revoke-reason.enum.js';
-import { UserSessionEntity } from '@modules/sessions/entities/user-session.entity.js';
-import { UserTotpCredentialEntity } from '@modules/totp/entities/user-totp-credential.entity.js';
-import { UserEntity } from '@modules/users/entities/user.entity.js';
-import { UserStatus } from '@modules/users/enums/user-status.enum.js';
+import { OAuthProvider } from '@modules/iam/oauth/enums/oauth-provider.enum.js';
+import { UserCredentialEntity } from '@modules/iam/credentials/entities/user-credential.entity.js';
+import { UserOAuthAccountEntity } from '@modules/iam/oauth/entities/user-oauth-account.entity.js';
+import { GoogleOidcClientService } from '@modules/iam/oauth/services/google-oidc-client.service.js';
+import { SessionRevokeReason } from '@modules/iam/sessions/enums/session-revoke-reason.enum.js';
+import { UserSessionEntity } from '@modules/iam/sessions/entities/user-session.entity.js';
+import { UserTotpCredentialEntity } from '@modules/iam/totp/entities/user-totp-credential.entity.js';
+import { UserEntity } from '@modules/iam/users/entities/user.entity.js';
+import { UserStatus } from '@modules/iam/users/enums/user-status.enum.js';
 import { MockOidcProvider } from './helpers/mock-oidc-provider.js';
 
 function getSetCookies(res: Response): string[] {

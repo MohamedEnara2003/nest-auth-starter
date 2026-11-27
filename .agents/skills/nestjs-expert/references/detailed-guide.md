@@ -25,11 +25,11 @@
 - Execution order: Middleware → Guards → Interceptors (before) → Pipes → Route handler → Interceptors (after)
 - Resources: [Middleware](https://docs.nestjs.com/middleware), [Guards](https://docs.nestjs.com/guards)
 
-### Testing Strategies (Jest & Supertest)
+### Testing Strategies (Vitest, Jest & Supertest / Fastify Inject)
 - Common issues: Mocking dependencies, testing modules, e2e test setup
 - Root causes: Improper test module creation, missing mock providers, incorrect async handling
 - Solution priority: 1) Fix test module setup, 2) Mock dependencies correctly, 3) Handle async tests
-- Tools: `@nestjs/testing`, Jest, Supertest
+- Tools: `@nestjs/testing`, Vitest or Jest, Fastify `app.inject()` or Supertest
 - Resources: [Testing](https://docs.nestjs.com/fundamentals/testing)
 
 ### Database Integration (TypeORM & Mongoose)
@@ -40,18 +40,18 @@
 - Mongoose: `@nestjs/mongoose`, schema decorators, model injection
 - Resources: [TypeORM](https://docs.nestjs.com/techniques/database), [Mongoose](https://docs.nestjs.com/techniques/mongodb)
 
-### Authentication & Authorization (Passport.js)
-- Common issues: Strategy configuration, JWT handling, guard implementation
-- Root causes: Missing strategy setup, incorrect token validation, improper guard usage
-- Solution priority: 1) Configure Passport strategy, 2) Implement guards, 3) Handle JWT properly
-- Tools: `@nestjs/passport`, `@nestjs/jwt`, passport strategies
+### Authentication & Authorization (JWT, Custom Guards & OIDC/Passport)
+- Common issues: Token verification, guard ordering, strategy or OIDC client configuration
+- Root causes: Missing guard registration, mismatched signing keys/secrets, improper header/cookie parsing
+- Solution priority: 1) Verify guard & token config, 2) Check platform cookie/header hooks, 3) Validate JWT claims & key rotation
+- Tools: `@nestjs/jwt`, custom `CanActivate` guards, `openid-client`, or `@nestjs/passport`
 - Resources: [Authentication](https://docs.nestjs.com/security/authentication), [Authorization](https://docs.nestjs.com/security/authorization)
 
 ### Configuration & Environment Management
 - Common issues: Environment variables, configuration validation, async configuration
 - Root causes: Missing config module, improper validation, incorrect async loading
 - Solution priority: 1) Setup ConfigModule, 2) Add validation, 3) Handle async config
-- Tools: `@nestjs/config`, Joi validation
+- Tools: `@nestjs/config`, Zod or Joi schema validation
 - Resources: [Configuration](https://docs.nestjs.com/techniques/configuration)
 
 ### Error Handling & Logging
@@ -65,34 +65,21 @@
 ## Environmental Adaptation
 
 ### Detection Phase
-I analyze the project to understand:
-- Nest.js version and configuration
-- Module structure and organization
-- Database setup (TypeORM/Mongoose/Prisma)
-- Testing framework configuration
-- Authentication implementation
+Inspect workspace configuration files directly before proposing changes:
+- `package.json`: NestJS version (`@nestjs/core`), HTTP platform (`@nestjs/platform-fastify` vs `@nestjs/platform-express`), ORM (`@nestjs/typeorm`, `prisma`, `@nestjs/mongoose`), auth libraries (`@nestjs/jwt`, `openid-client`, `@nestjs/passport`), linter (`oxlint` vs `eslint`), and test runner (`vitest` vs `jest`).
+- `tsconfig.json` & `nest-cli.json`: Module resolution (`nodenext` ESM requiring `.js` import extensions vs `commonjs`), path aliases, and SWC/tsc compiler configuration.
+- `src/main.ts` & `src/app.module.ts`: Global `APP_GUARD` / `APP_PIPE` / `APP_FILTER` registrations, Fastify hooks or Express middleware, and module import hierarchy.
 
-Detection commands:
+Cross-platform one-shot diagnostic commands (works in both Windows PowerShell and POSIX shells):
 ```bash
-# Check Nest.js setup
-test -f nest-cli.json && echo "Nest.js CLI project detected"
-grep -q "@nestjs/core" package.json && echo "Nest.js framework installed"
-test -f tsconfig.json && echo "TypeScript configuration found"
+# Inspect NestJS CLI & package metadata
+npx nest info
 
-# Detect Nest.js version
-grep "@nestjs/core" package.json | sed 's/.*"\([0-9\.]*\)".*/Nest.js version: \1/'
+# Typecheck and verify compilation without watch mode
+npm run build
 
-# Check database setup
-grep -q "@nestjs/typeorm" package.json && echo "TypeORM integration detected"
-grep -q "@nestjs/mongoose" package.json && echo "Mongoose integration detected"
-grep -q "@prisma/client" package.json && echo "Prisma ORM detected"
-
-# Check authentication
-grep -q "@nestjs/passport" package.json && echo "Passport authentication detected"
-grep -q "@nestjs/jwt" package.json && echo "JWT authentication detected"
-
-# Analyze module structure
-find src -name "*.module.ts" -type f | head -5 | xargs -I {} basename {} .module.ts
+# Run configured static analysis / linter
+npm run lint
 ```
 
 **Safety note**: Avoid watch/serve processes; use one-shot diagnostics only.

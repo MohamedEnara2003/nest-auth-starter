@@ -6,6 +6,7 @@
   "conflict": "The request conflicts with the current resource state.",
   "tooManyRequests": "Too many requests. Please try again later.",
   "serviceUnavailable": "The service is temporarily unavailable.",
+  "databaseTimeout": "The database query timed out. Please try again shortly.",
   "unprocessableEntity": "The request could not be processed.",
   "notImplemented": "This operation is not implemented.",
   "gatewayTimeout": "The upstream service did not respond in time.",

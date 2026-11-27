@@ -45,6 +45,50 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # --------------------------------------------------
+  # pgAdmin - PostgreSQL Web Management
+  # Connects to `postgres:5432` (`pgdata`) over the Compose network.
+  # Keep `pgadmin_data` separate from `pgdata` (different UID & data format).
+  # --------------------------------------------------
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: nest-auth-pgadmin-dev
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@localhost.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD in .env}
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      # Web UI (loopback-only)
+      - "127.0.0.1:5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    configs:
+      - source: pgadmin_servers
+        target: /pgadmin4/servers.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+configs:
+  pgadmin_servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "Nest Auth Starter (Dev)",
+            "Group": "Servers",
+            "Host": "postgres",
+            "Port": 5432,
+            "MaintenanceDB": "nest_auth_starter",
+            "Username": "auth_user",
+            "SSLMode": "prefer"
+          }
+        }
+      }
+
 volumes:
   pgdata:
   redisdata:
+  pgadmin_data:

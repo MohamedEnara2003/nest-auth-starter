@@ -10,14 +10,18 @@ import {
 } from '@nestjs/platform-fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyHelmet from '@fastify/helmet';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 import { AppLogger } from './common/logger/logger.service.js';
 import { API_PREFIX } from './common/constants/api.constants.js';
 import { installRequestContextHook } from './common/http/request-context.hook.js';
 import { RequestContextService } from './common/context/request-context.service.js';
 import { getEnv } from './config/configuration.js';
 import { installAuthNoStoreHook } from './common/http/auth-no-store.hook.js';
-import { installDevOAuthCallbackRoutes } from './modules/oauth/dev/dev-oauth-callback.hook.js';
+import { setupSwagger } from './common/swagger/swagger-setup.js';
+import {
+  SWAGGER_JSON_PATH,
+  SWAGGER_UI_PATH,
+} from './common/swagger/swagger.constants.js';
 import { warnIfInsecureInternalNetwork } from './config/checks/insecure-network-warning.js';
 import { validateEnv } from './config/env.schema.js';
 import { configureGeo } from './common/helpers/geo.helper.js';
@@ -46,7 +50,6 @@ async function bootstrap(): Promise<void> {
     fastifyAdapter,
     {
       bufferLogs: true,
-      instrument: ObserveInstrument,
     },
   );
 
@@ -117,7 +120,14 @@ async function bootstrap(): Promise<void> {
 
   // 3. Default no-store for API responses (unless a handler sets its own Cache-Control)
   installAuthNoStoreHook(fastifyInstance);
-  installDevOAuthCallbackRoutes(fastifyInstance, env.NODE_ENV);
+
+  if (env.SWAGGER_ENABLED) {
+    setupSwagger(app, {
+      appName: env.APP_NAME,
+      appUrl: env.APP_URL,
+      refreshCookieName: env.COOKIE_NAME,
+    });
+  }
 
   // 4. CORS — whitelist only, never '*' with credentials
   const rawOrigins = getEnv(config, 'CORS_ORIGINS');
@@ -162,6 +172,11 @@ async function bootstrap(): Promise<void> {
 
   await app.listen(port, host);
   logger.log(`Application listening on ${appUrl}/${API_PREFIX} (bound to ${host}:${port})`);
+  if (env.SWAGGER_ENABLED) {
+    logger.log(
+      `Swagger UI available at ${appUrl}/${API_PREFIX}/${SWAGGER_UI_PATH} (OpenAPI JSON: ${appUrl}/${API_PREFIX}/${SWAGGER_JSON_PATH})`,
+    );
+  }
 }
 
 await bootstrap();
