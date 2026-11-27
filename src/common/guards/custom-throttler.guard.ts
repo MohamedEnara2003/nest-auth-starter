@@ -1,13 +1,12 @@
 import { AUTH_THROTTLE_KEY } from '@common/decorators/auth-throttle.decorator.js';
 import { AppException } from '@common/exceptions/app.exception.js';
-import { extractDeviceInfo } from '@common/helpers/agent-info.helper.js';
+import { normalizeIp } from '@common/utils/ip.util.js';
 import { ExecutionContext, Injectable } from '@nestjs/common';
 import {
   ThrottlerGuard,
   ThrottlerLimitDetail,
   type ThrottlerRequest,
 } from '@nestjs/throttler';
-import { createHash } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 
 const UNKNOWN_IP_FALLBACK = 'unknown-ip';
@@ -47,20 +46,7 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
   }
 
   private getGuestTracker(req: FastifyRequest): string {
-    const device = extractDeviceInfo(req);
-    const deviceFingerprint = createHash('sha256')
-      .update(
-        JSON.stringify({
-          deviceId: device.deviceId ?? '',
-          userAgent: device.userAgent,
-          browser: device.browser,
-          operatingSystem: device.operatingSystem,
-          deviceType: device.deviceType,
-        }),
-      )
-      .digest('hex');
-    const ip = device.ipAddress || UNKNOWN_IP_FALLBACK;
-
-    return `guest:${ip}:${deviceFingerprint}`;
+    const ip = normalizeIp(req.ip ?? '') || UNKNOWN_IP_FALLBACK;
+    return `guest:${ip}`;
   }
 }
