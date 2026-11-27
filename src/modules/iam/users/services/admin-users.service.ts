@@ -5,6 +5,7 @@ import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { AppLogger } from '@common/logger/logger.service.js';
 import type { Paginated } from '@common/pagination/pagination.types.js';
+import type { AuthenticatedUser } from '@common/types/authenticated-user.model.js';
 import { DEFAULT_LANGUAGE } from '@common/types/i18n.type.js';
 import { HashingService } from '@infrastructure/crypto/services/hashing.service.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
@@ -67,12 +68,10 @@ export class AdminUsersService {
 
   async create(
     dto: AdminCreateUserDto,
-    actorId: string,
+    actor: AuthenticatedUser,
   ): Promise<AdminUserResponseDto> {
     const role = dto.role ?? SystemRoleEnum.USER;
-    if (!ADMIN_ASSIGNABLE_ROLES.includes(role)) {
-      throw AppException.forbidden();
-    }
+    this.assertAssignableRole(actor, role);
 
     const email = dto.email.trim().toLowerCase();
     const { hash, pepperVersion } = await this.hashing.hash(dto.password);
@@ -114,7 +113,7 @@ export class AdminUsersService {
             outcome: AuthAuditOutcome.SUCCESS,
             severity: AuthAuditSeverity.INFO,
             userId: user.id,
-            actorId,
+            actorId: actor.userId,
             metadata: {
               locale: user.locale,
               ...(user.displayName ? { displayName: user.displayName } : {}),
@@ -128,7 +127,7 @@ export class AdminUsersService {
     );
 
     this.logger.securityEvent('admin.user_created', {
-      actorId,
+      actorId: actor.userId,
       targetUserId: created.id,
       role,
     });
@@ -139,21 +138,24 @@ export class AdminUsersService {
   async update(
     id: string,
     dto: AdminUpdateUserDto,
-    actorId: string,
+    actor: AuthenticatedUser,
   ): Promise<AdminUserResponseDto> {
-    const target = await this.userRepo.findOne({ where: { id } });
-    if (!target || target.status === UserStatus.DELETED) {
-      throw AppException.notFound();
-    }
-    if (target.role === SystemRoleEnum.SUPER_ADMIN) {
-      throw AppException.forbidden();
-    }
-    if (dto.role !== undefined && !ADMIN_ASSIGNABLE_ROLES.includes(dto.role)) {
-      throw AppException.forbidden();
+    if (dto.role !== undefined) {
+      this.assertAssignableRole(actor, dto.role);
     }
 
-    const updated = await this.transactions.runInTransaction(
-      async (entityManager) => {
+    const { updated, shouldRevokeSessions, revokedIds } =
+      await this.transactions.runInTransaction(async (entityManager) => {
+        await this.sessionsService.lockUserSessions(id, entityManager);
+        const target = await this.userRepo.findOne(
+          { where: { id } },
+          entityManager,
+        );
+        if (!target || target.status === UserStatus.DELETED) {
+          throw AppException.notFound();
+        }
+        this.assertCanMutateTarget(actor, target.id, target.role);
+
         const updates: { status?: UserStatus; role?: SystemRoleEnum } = {};
         if (dto.status !== undefined) updates.status = dto.status;
         if (dto.role !== undefined) updates.role = dto.role;
@@ -162,18 +164,22 @@ export class AdminUsersService {
           await this.userRepo.update({ id }, updates, entityManager);
         }
 
-        let revokedSessionCount = 0;
-        if (dto.status === UserStatus.SUSPENDED) {
-          const revokedIds =
+        const statusSuspended = dto.status === UserStatus.SUSPENDED;
+        const roleChanged =
+          dto.role !== undefined && dto.role !== target.role;
+        const revokeNeeded = statusSuspended || roleChanged;
+
+        let revokedSessionIds: string[] = [];
+        if (revokeNeeded) {
+          const revokeReason = statusSuspended
+            ? SessionRevokeReason.ACCOUNT_SUSPENDED
+            : SessionRevokeReason.ROLE_CHANGED;
+          revokedSessionIds =
             await this.sessionsService.revokeUserSessionsInTransaction(
               id,
-              SessionRevokeReason.ACCOUNT_SUSPENDED,
+              revokeReason,
               entityManager,
             );
-          revokedSessionCount = revokedIds.length;
-          this.transactions.afterCommit(entityManager, () => {
-            void this.sessionsService.writeRevocationState(revokedIds);
-          });
         }
 
         await this.authAudit.recordInTransaction(
@@ -182,10 +188,12 @@ export class AdminUsersService {
             outcome: AuthAuditOutcome.SUCCESS,
             severity: AuthAuditSeverity.WARN,
             userId: id,
-            actorId,
+            actorId: actor.userId,
             metadata: {
               nextStatus: dto.status ?? target.status,
-              ...(revokedSessionCount > 0 ? { revokedSessionCount } : {}),
+              ...(revokedSessionIds.length > 0
+                ? { revokedSessionCount: revokedSessionIds.length }
+                : {}),
             },
           },
           entityManager,
@@ -198,12 +206,19 @@ export class AdminUsersService {
         if (!refreshed) {
           throw AppException.notFound();
         }
-        return refreshed;
-      },
-    );
+        return {
+          updated: refreshed,
+          shouldRevokeSessions: revokeNeeded,
+          revokedIds: revokedSessionIds,
+        };
+      });
+
+    if (shouldRevokeSessions) {
+      await this.sessionsService.writeRevocationState(revokedIds);
+    }
 
     this.logger.securityEvent('admin.user_updated', {
-      actorId,
+      actorId: actor.userId,
       targetUserId: id,
       status: updated.status,
       role: updated.role,
@@ -212,52 +227,90 @@ export class AdminUsersService {
     return AdminUserResponseDto.fromEntity(updated);
   }
 
-  async remove(id: string, actorId: string): Promise<void> {
-    const target = await this.userRepo.findOne({ where: { id } });
-    if (!target || target.status === UserStatus.DELETED) {
-      throw AppException.notFound();
-    }
-    if (target.role === SystemRoleEnum.SUPER_ADMIN || id === actorId) {
-      throw AppException.forbidden();
-    }
+  async remove(id: string, actor: AuthenticatedUser): Promise<void> {
+    const revokedIds = await this.transactions.runInTransaction(
+      async (entityManager) => {
+        await this.sessionsService.lockUserSessions(id, entityManager);
+        const target = await this.userRepo.findOne(
+          { where: { id } },
+          entityManager,
+        );
+        if (!target || target.status === UserStatus.DELETED) {
+          throw AppException.notFound();
+        }
+        this.assertCanMutateTarget(actor, target.id, target.role);
 
-    await this.transactions.runInTransaction(async (entityManager) => {
-      await this.userRepo.update(
-        { id },
-        { status: UserStatus.DELETED, deletedAt: new Date() },
-        entityManager,
-      );
-
-      const revokedIds =
-        await this.sessionsService.revokeUserSessionsInTransaction(
-          id,
-          SessionRevokeReason.ACCOUNT_DELETED,
+        await this.userRepo.update(
+          { id },
+          { status: UserStatus.DELETED, deletedAt: new Date() },
           entityManager,
         );
 
-      await this.authAudit.recordInTransaction(
-        {
-          eventType: AuthAuditEventType.ACCOUNT_DELETED,
-          outcome: AuthAuditOutcome.SUCCESS,
-          severity: AuthAuditSeverity.CRITICAL,
-          userId: id,
-          actorId,
-          metadata: {
-            initiator: 'system',
-            revokedSessionCount: revokedIds.length,
-          },
-        },
-        entityManager,
-      );
+        const revokedSessionIds =
+          await this.sessionsService.revokeUserSessionsInTransaction(
+            id,
+            SessionRevokeReason.ACCOUNT_DELETED,
+            entityManager,
+          );
 
-      this.transactions.afterCommit(entityManager, () => {
-        void this.sessionsService.writeRevocationState(revokedIds);
-      });
-    });
+        await this.authAudit.recordInTransaction(
+          {
+            eventType: AuthAuditEventType.ACCOUNT_DELETED,
+            outcome: AuthAuditOutcome.SUCCESS,
+            severity: AuthAuditSeverity.CRITICAL,
+            userId: id,
+            actorId: actor.userId,
+            metadata: {
+              initiator: 'system',
+              revokedSessionCount: revokedSessionIds.length,
+            },
+          },
+          entityManager,
+        );
+
+        return revokedSessionIds;
+      },
+    );
+
+    await this.sessionsService.writeRevocationState(revokedIds);
 
     this.logger.securityEvent('admin.user_deleted', {
-      actorId,
+      actorId: actor.userId,
       targetUserId: id,
     });
+  }
+
+  private assertAssignableRole(
+    actor: AuthenticatedUser,
+    role: SystemRoleEnum,
+  ): void {
+    if (!(ADMIN_ASSIGNABLE_ROLES as readonly SystemRoleEnum[]).includes(role)) {
+      throw AppException.forbidden();
+    }
+    if (
+      role === SystemRoleEnum.ADMIN &&
+      actor.role !== SystemRoleEnum.SUPER_ADMIN
+    ) {
+      throw AppException.forbidden();
+    }
+  }
+
+  private assertCanMutateTarget(
+    actor: AuthenticatedUser,
+    targetId: string,
+    targetRole: SystemRoleEnum,
+  ): void {
+    if (targetId === actor.userId) {
+      throw AppException.forbidden();
+    }
+    if (targetRole === SystemRoleEnum.SUPER_ADMIN) {
+      throw AppException.forbidden();
+    }
+    if (
+      targetRole === SystemRoleEnum.ADMIN &&
+      actor.role !== SystemRoleEnum.SUPER_ADMIN
+    ) {
+      throw AppException.forbidden();
+    }
   }
 }

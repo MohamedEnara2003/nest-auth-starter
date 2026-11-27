@@ -11,6 +11,7 @@ import { AddTotpAndRecoveryCodes1770000000003 } from '../src/infrastructure/data
 import { ResetLegacyEmailOtpTwoFactor1770000000004 } from '../src/infrastructure/database/migrations/1770000000004-ResetLegacyEmailOtpTwoFactor.js';
 import { AddOAuthUnlinkedSessionRevokeReason1770000000005 } from '../src/infrastructure/database/migrations/1770000000005-AddOAuthUnlinkedSessionRevokeReason.js';
 import { AddAuthAuditLogs1770000000006 } from '../src/infrastructure/database/migrations/1770000000006-AddAuthAuditLogs.js';
+import { AddRoleChangedSessionRevokeReason1770000000007 } from '../src/infrastructure/database/migrations/1770000000007-AddRoleChangedSessionRevokeReason.js';
 import { LegacyTwoFactorResetNotifier } from '../src/modules/iam/users/services/legacy-two-factor-reset-notifier.service.js';
 
 describe('database migrations', () => {
@@ -107,6 +108,26 @@ describe('database migrations', () => {
         ]),
       );
 
+      // Verify 1770000000007 added role_changed to user_sessions_reason_valid, then undo cleanly
+      const latestConstraint = (await dataSource.query(
+        `SELECT pg_get_constraintdef(oid) AS def
+         FROM pg_constraint
+         WHERE conname = 'user_sessions_reason_valid'
+           AND conrelid = '"user_sessions"'::regclass`,
+      )) as Array<{ def: string }>;
+      expect(latestConstraint[0]?.def).toContain('oauth_unlinked');
+      expect(latestConstraint[0]?.def).toContain('role_changed');
+
+      await dataSource.undoLastMigration();
+      const afterRoleUndoConstraint = (await dataSource.query(
+        `SELECT pg_get_constraintdef(oid) AS def
+         FROM pg_constraint
+         WHERE conname = 'user_sessions_reason_valid'
+           AND conrelid = '"user_sessions"'::regclass`,
+      )) as Array<{ def: string }>;
+      expect(afterRoleUndoConstraint[0]?.def).toContain('oauth_unlinked');
+      expect(afterRoleUndoConstraint[0]?.def).not.toContain('role_changed');
+
       // Undo 1770000000006 cleanly and verify table + trigger function are dropped
       await dataSource.undoLastMigration();
       const auditTableAfterUndo = (await dataSource.query(
@@ -144,11 +165,12 @@ describe('database migrations', () => {
         /irreversible/i,
       );
 
-      // Re-apply 1770000000005 and 1770000000006 and verify zero schema diff + triggers
+      // Re-apply 1770000000005, 1770000000006, and 1770000000007 and verify zero schema diff + triggers
       const reapplied = await dataSource.runMigrations();
       expect(reapplied.map(({ name }) => name)).toEqual([
         new AddOAuthUnlinkedSessionRevokeReason1770000000005().name,
         new AddAuthAuditLogs1770000000006().name,
+        new AddRoleChangedSessionRevokeReason1770000000007().name,
       ]);
       const reappliedTriggers = (await dataSource.query(
         `SELECT tgname

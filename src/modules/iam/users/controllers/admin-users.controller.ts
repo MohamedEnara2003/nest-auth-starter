@@ -127,7 +127,7 @@ export class AdminUsersController {
   @ApiOperation({
     summary: 'Create a verified user (`user` or `admin` role only)',
     description:
-      'Requires `admin` or `super_admin`. Creates an active user with `emailVerifiedAt` confirmed immediately. Only `user` and `admin` roles may be assigned (`super_admin` is rejected).',
+      'Requires `admin` or `super_admin`. Creates an active user with `emailVerifiedAt` confirmed immediately. Assigning `admin` requires `super_admin`; `super_admin` cannot be assigned through this endpoint.',
   })
   @ApiWrappedResponse({
     status: HttpStatus.CREATED,
@@ -155,7 +155,7 @@ export class AdminUsersController {
     @Body() dto: AdminCreateUserDto,
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<AdminUserResponseDto> {
-    return this.adminUsersService.create(dto, actor.userId);
+    return this.adminUsersService.create(dto, actor);
   }
 
   @Patch(':id')
@@ -165,7 +165,7 @@ export class AdminUsersController {
   @ApiOperation({
     summary: "Update a user's status and/or role (`user` or `admin` only)",
     description:
-      'Requires `admin` or `super_admin`. Updates `status` (`active` / `suspended`) and/or `role` (`user` / `admin` only). `super_admin` targets and role assignments are forbidden.',
+      'Requires `admin` or `super_admin`. Updates `status` (`active` / `suspended`) and/or `role` (`user` / `admin` only). Modifying `admin` accounts or assigning `admin` requires `super_admin`; `super_admin` targets and self-mutation are forbidden. Revokes active PostgreSQL and Redis sessions whenever `status` becomes `suspended` or `role` changes.',
   })
   @ApiParam({
     name: 'id',
@@ -185,7 +185,7 @@ export class AdminUsersController {
     @Body() dto: AdminUpdateUserDto,
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<AdminUserResponseDto> {
-    return this.adminUsersService.update(id, dto, actor.userId);
+    return this.adminUsersService.update(id, dto, actor);
   }
 
   @Delete(':id')
@@ -195,7 +195,7 @@ export class AdminUsersController {
   @ApiOperation({
     summary: 'Delete a user (admin)',
     description:
-      'Requires `admin` or `super_admin`. Soft-deletes the user, revokes all active sessions, and logs an audit event. `super_admin` targets and self-deletion are forbidden.',
+      'Requires `admin` or `super_admin`. Soft-deletes the user, revokes all active sessions, and logs an audit event. Deleting `admin` accounts requires `super_admin`; `super_admin` targets and self-deletion are forbidden.',
   })
   @ApiParam({
     name: 'id',
@@ -211,6 +211,6 @@ export class AdminUsersController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<void> {
-    return this.adminUsersService.remove(id, actor.userId);
+    return this.adminUsersService.remove(id, actor);
   }
 }

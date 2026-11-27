@@ -18,7 +18,8 @@ export type AuditSessionRevokeReason =
   | 'max_sessions_exceeded'
   | 'email_changed'
   | 'two_factor_disabled'
-  | 'oauth_unlinked';
+  | 'oauth_unlinked'
+  | 'role_changed';
 
 export interface AuditEventMap {
   [AuthAuditEventType.SIGNUP_VERIFIED]: Record<string, never>;

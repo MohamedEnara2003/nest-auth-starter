@@ -2,6 +2,7 @@ import { SystemRoleEnum } from '@common/enums/roles.enum.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { Paginated } from '@common/pagination/pagination.types.js';
+import type { AuthenticatedUser } from '@common/types/authenticated-user.model.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { OAuthProvider } from '@modules/iam/oauth/enums/oauth-provider.enum.js';
 import { SessionRevokeReason } from '@modules/iam/sessions/enums/session-revoke-reason.enum.js';
@@ -41,7 +42,17 @@ function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
 }
 
 describe('AdminUsersService', () => {
-  const actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const superAdminActor: AuthenticatedUser = {
+    userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    sessionId: 'sess-super-admin',
+    role: SystemRoleEnum.SUPER_ADMIN,
+  };
+  const adminActor: AuthenticatedUser = {
+    userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    sessionId: 'sess-admin',
+    role: SystemRoleEnum.ADMIN,
+  };
+
   let userRepo: {
     findPaginated: ReturnType<typeof vi.fn>;
     findByIdWithRelations: ReturnType<typeof vi.fn>;
@@ -52,6 +63,7 @@ describe('AdminUsersService', () => {
   let userCredentialRepo: { createCredential: ReturnType<typeof vi.fn> };
   let hashing: { hash: ReturnType<typeof vi.fn> };
   let sessionsService: {
+    lockUserSessions: ReturnType<typeof vi.fn>;
     revokeUserSessionsInTransaction: ReturnType<typeof vi.fn>;
     writeRevocationState: ReturnType<typeof vi.fn>;
   };
@@ -76,6 +88,7 @@ describe('AdminUsersService', () => {
       hash: vi.fn().mockResolvedValue({ hash: 'argon-hash', pepperVersion: 1 }),
     };
     sessionsService = {
+      lockUserSessions: vi.fn().mockResolvedValue(undefined),
       revokeUserSessionsInTransaction: vi.fn().mockResolvedValue(['sess-1']),
       writeRevocationState: vi.fn().mockResolvedValue(undefined),
     };
@@ -155,9 +168,9 @@ describe('AdminUsersService', () => {
     expect(res.oauthAccounts[0].providerSubject).toBe('sub-123');
   });
 
-  it('creates a verified user with emailVerifiedAt set and rejects super_admin role', async () => {
-    const created = makeUser({ role: SystemRoleEnum.ADMIN });
-    userRepo.save.mockResolvedValue(created);
+  it('allows SUPER_ADMIN to create an ADMIN user, allows ADMIN to create a USER, and blocks ADMIN from creating an ADMIN or SUPER_ADMIN', async () => {
+    const createdAdmin = makeUser({ role: SystemRoleEnum.ADMIN });
+    userRepo.save.mockResolvedValueOnce(createdAdmin);
 
     const res = await service.create(
       {
@@ -165,7 +178,7 @@ describe('AdminUsersService', () => {
         password: 'Str0ng!Pass#2026',
         role: SystemRoleEnum.ADMIN,
       },
-      actorId,
+      superAdminActor,
     );
 
     expect(res.role).toBe(SystemRoleEnum.ADMIN);
@@ -180,6 +193,35 @@ describe('AdminUsersService', () => {
     );
     expect(userCredentialRepo.createCredential).toHaveBeenCalledTimes(1);
 
+    // ADMIN creating a regular USER succeeds
+    userRepo.save.mockResolvedValueOnce(makeUser({ role: SystemRoleEnum.USER }));
+    const createdRegular = await service.create(
+      {
+        email: 'member@example.com',
+        password: 'Str0ng!Pass#2026',
+        role: SystemRoleEnum.USER,
+      },
+      adminActor,
+    );
+    expect(createdRegular.role).toBe(SystemRoleEnum.USER);
+
+    // ADMIN attempting to create an ADMIN is forbidden (403)
+    await expect(
+      service.create(
+        {
+          email: 'escalate@example.com',
+          password: 'Str0ng!Pass#2026',
+          role: SystemRoleEnum.ADMIN,
+        },
+        adminActor,
+      ),
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(err).toBeInstanceOf(AppException);
+      expect((err as AppException).code).toBe(ErrorCode.AUTHZ_FORBIDDEN);
+      return true;
+    });
+
+    // Even SUPER_ADMIN cannot create SUPER_ADMIN through this endpoint
     await expect(
       service.create(
         {
@@ -187,7 +229,7 @@ describe('AdminUsersService', () => {
           password: 'Str0ng!Pass#2026',
           role: SystemRoleEnum.SUPER_ADMIN as never,
         },
-        actorId,
+        superAdminActor,
       ),
     ).rejects.toSatisfy((err: unknown) => {
       expect(err).toBeInstanceOf(AppException);
@@ -196,16 +238,116 @@ describe('AdminUsersService', () => {
     });
   });
 
-  it('updates status/role, revokes sessions on SUSPEND, and blocks super_admin targets/roles', async () => {
+  it('forbids ADMIN from modifying or deleting peer ADMIN accounts, promoting USER to ADMIN, and forbids self-mutation', async () => {
+    const peerAdmin = makeUser({
+      id: '22222222-2222-4222-8222-222222222222',
+      role: SystemRoleEnum.ADMIN,
+    });
+    const regularUser = makeUser({
+      id: '33333333-3333-4333-8333-333333333333',
+      role: SystemRoleEnum.USER,
+    });
+
+    // ADMIN trying to suspend a peer ADMIN -> 403
+    userRepo.findOne.mockResolvedValueOnce(peerAdmin);
+    await expect(
+      service.update(
+        peerAdmin.id,
+        { status: UserStatus.SUSPENDED },
+        adminActor,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.AUTHZ_FORBIDDEN });
+
+    // ADMIN trying to promote a USER to ADMIN -> 403 before DB lookup
+    await expect(
+      service.update(
+        regularUser.id,
+        { role: SystemRoleEnum.ADMIN },
+        adminActor,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.AUTHZ_FORBIDDEN });
+
+    // ADMIN trying to delete a peer ADMIN -> 403
+    userRepo.findOne.mockResolvedValueOnce(peerAdmin);
+    await expect(
+      service.remove(peerAdmin.id, adminActor),
+    ).rejects.toMatchObject({ code: ErrorCode.AUTHZ_FORBIDDEN });
+
+    // SUPER_ADMIN trying to update self -> 403
+    userRepo.findOne.mockResolvedValueOnce(
+      makeUser({ id: superAdminActor.userId, role: SystemRoleEnum.SUPER_ADMIN }),
+    );
+    await expect(
+      service.update(
+        superAdminActor.userId,
+        { status: UserStatus.SUSPENDED },
+        superAdminActor,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.AUTHZ_FORBIDDEN });
+
+    // ADMIN trying to update self -> 403
+    userRepo.findOne.mockResolvedValueOnce(
+      makeUser({ id: adminActor.userId, role: SystemRoleEnum.ADMIN }),
+    );
+    await expect(
+      service.update(
+        adminActor.userId,
+        { role: SystemRoleEnum.USER },
+        adminActor,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.AUTHZ_FORBIDDEN });
+  });
+
+  it('revokes PostgreSQL and Redis sessions with ROLE_CHANGED when SUPER_ADMIN changes a user role even without suspending', async () => {
+    const targetAdmin = makeUser({
+      id: '44444444-4444-4444-8444-444444444444',
+      role: SystemRoleEnum.ADMIN,
+      status: UserStatus.ACTIVE,
+    });
+    userRepo.findOne
+      .mockResolvedValueOnce(targetAdmin)
+      .mockResolvedValueOnce(
+        makeUser({
+          id: targetAdmin.id,
+          role: SystemRoleEnum.USER,
+          status: UserStatus.ACTIVE,
+        }),
+      );
+
+    const res = await service.update(
+      targetAdmin.id,
+      { role: SystemRoleEnum.USER },
+      superAdminActor,
+    );
+
+    expect(res.role).toBe(SystemRoleEnum.USER);
+    expect(sessionsService.lockUserSessions).toHaveBeenCalledWith(
+      targetAdmin.id,
+      expect.anything(),
+    );
+    expect(sessionsService.revokeUserSessionsInTransaction).toHaveBeenCalledWith(
+      targetAdmin.id,
+      SessionRevokeReason.ROLE_CHANGED,
+      expect.anything(),
+    );
+    expect(sessionsService.writeRevocationState).toHaveBeenCalledWith(['sess-1']);
+  });
+
+  it('updates status/role, revokes sessions on SUSPEND, and blocks super_admin targets', async () => {
     const target = makeUser();
     userRepo.findOne
       .mockResolvedValueOnce(target)
-      .mockResolvedValueOnce({ ...target, status: UserStatus.SUSPENDED, role: SystemRoleEnum.ADMIN });
+      .mockResolvedValueOnce(
+        makeUser({
+          status: UserStatus.SUSPENDED,
+          role: SystemRoleEnum.ADMIN,
+        }),
+      );
 
     const res = await service.update(
       target.id,
       { status: UserStatus.SUSPENDED, role: SystemRoleEnum.ADMIN },
-      actorId,
+      superAdminActor,
     );
 
     expect(res.status).toBe(UserStatus.SUSPENDED);
@@ -220,7 +362,11 @@ describe('AdminUsersService', () => {
       makeUser({ role: SystemRoleEnum.SUPER_ADMIN }),
     );
     await expect(
-      service.update(target.id, { status: UserStatus.SUSPENDED }, actorId),
+      service.update(
+        target.id,
+        { status: UserStatus.SUSPENDED },
+        superAdminActor,
+      ),
     ).rejects.toBeInstanceOf(AppException);
   });
 
@@ -228,19 +374,24 @@ describe('AdminUsersService', () => {
     const target = makeUser();
     userRepo.findOne.mockResolvedValueOnce(target);
 
-    await service.remove(target.id, actorId);
+    await service.remove(target.id, superAdminActor);
 
     expect(userRepo.update).toHaveBeenCalledWith(
       { id: target.id },
-      expect.objectContaining({ status: UserStatus.DELETED, deletedAt: expect.any(Date) }),
+      expect.objectContaining({
+        status: UserStatus.DELETED,
+        deletedAt: expect.any(Date),
+      }),
       expect.anything(),
     );
     expect(sessionsService.writeRevocationState).toHaveBeenCalledWith(['sess-1']);
 
     // Self-delete forbidden
-    userRepo.findOne.mockResolvedValueOnce(makeUser({ id: actorId }));
-    await expect(service.remove(actorId, actorId)).rejects.toBeInstanceOf(
-      AppException,
+    userRepo.findOne.mockResolvedValueOnce(
+      makeUser({ id: superAdminActor.userId }),
     );
+    await expect(
+      service.remove(superAdminActor.userId, superAdminActor),
+    ).rejects.toBeInstanceOf(AppException);
   });
 });

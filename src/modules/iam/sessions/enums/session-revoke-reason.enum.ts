@@ -12,4 +12,5 @@ export enum SessionRevokeReason {
   MAX_SESSIONS_EXCEEDED = 'max_sessions_exceeded',
   TWO_FACTOR_DISABLED = 'two_factor_disabled',
   OAUTH_UNLINKED = 'oauth_unlinked',
+  ROLE_CHANGED = 'role_changed',
 }

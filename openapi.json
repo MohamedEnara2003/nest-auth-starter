@@ -7449,7 +7449,7 @@
         ]
       },
       "post": {
-        "description": "Requires `admin` or `super_admin`. Creates an active user with `emailVerifiedAt` confirmed immediately. Only `user` and `admin` roles may be assigned (`super_admin` is rejected).",
+        "description": "Requires `admin` or `super_admin`. Creates an active user with `emailVerifiedAt` confirmed immediately. Assigning `admin` requires `super_admin`; `super_admin` cannot be assigned through this endpoint.",
         "operationId": "AdminUsersController_create",
         "parameters": [
           {
@@ -7774,7 +7774,7 @@
         ]
       },
       "patch": {
-        "description": "Requires `admin` or `super_admin`. Updates `status` (`active` / `suspended`) and/or `role` (`user` / `admin` only). `super_admin` targets and role assignments are forbidden.",
+        "description": "Requires `admin` or `super_admin`. Updates `status` (`active` / `suspended`) and/or `role` (`user` / `admin` only). Modifying `admin` accounts or assigning `admin` requires `super_admin`; `super_admin` targets and self-mutation are forbidden. Revokes active PostgreSQL and Redis sessions whenever `status` becomes `suspended` or `role` changes.",
         "operationId": "AdminUsersController_update",
         "parameters": [
           {
@@ -7869,7 +7869,7 @@
         ]
       },
       "delete": {
-        "description": "Requires `admin` or `super_admin`. Soft-deletes the user, revokes all active sessions, and logs an audit event. `super_admin` targets and self-deletion are forbidden.",
+        "description": "Requires `admin` or `super_admin`. Soft-deletes the user, revokes all active sessions, and logs an audit event. Deleting `admin` accounts requires `super_admin`; `super_admin` targets and self-deletion are forbidden.",
         "operationId": "AdminUsersController_remove",
         "parameters": [
           {
@@ -14436,7 +14436,8 @@
           "suspicious_activity",
           "max_sessions_exceeded",
           "two_factor_disabled",
-          "oauth_unlinked"
+          "oauth_unlinked",
+          "role_changed"
         ]
       },
       "AdminUserSessionDto": {

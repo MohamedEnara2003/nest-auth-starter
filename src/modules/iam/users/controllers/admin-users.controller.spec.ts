@@ -63,4 +63,36 @@ describe('AdminUsersController', () => {
       pipe.transform({ role: SystemRoleEnum.SUPER_ADMIN }, updateMeta),
     ).rejects.toBeInstanceOf(AppException);
   });
+
+  it('forwards full AuthenticatedUser actor context (including role) to AdminUsersService', async () => {
+    const mockService = {
+      create: vi.fn().mockResolvedValue({}),
+      update: vi.fn().mockResolvedValue({}),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const controller = new AdminUsersController(mockService as never);
+    const actor = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      role: SystemRoleEnum.ADMIN,
+    };
+
+    await controller.create(
+      { email: 'u@example.com', password: 'Str0ng!Pass#2026' },
+      actor,
+    );
+    await controller.update('target-id', { status: undefined }, actor);
+    await controller.remove('target-id', actor);
+
+    expect(mockService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'u@example.com' }),
+      actor,
+    );
+    expect(mockService.update).toHaveBeenCalledWith(
+      'target-id',
+      { status: undefined },
+      actor,
+    );
+    expect(mockService.remove).toHaveBeenCalledWith('target-id', actor);
+  });
 });
