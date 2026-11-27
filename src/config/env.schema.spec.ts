@@ -606,6 +606,51 @@ describe('environment validation', () => {
       }).SWAGGER_ENABLED,
     ).toBe(true);
   });
+
+  it('rejects .env.example placeholder strings and zero-entropy keys in production', () => {
+    const prodBase = productionEnvForSwagger(validEnv);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        HMAC_PEPPERS: JSON.stringify({
+          1: 'replace-with-a-random-pepper-of-at-least-32-chars',
+        }),
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*HMAC_PEPPERS/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        TOTP_ENCRYPTION_KEYS: JSON.stringify({
+          1: '0000000000000000000000000000000000000000000000000000000000000000',
+        }),
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*TOTP_ENCRYPTION_KEYS/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        TOTP_ENCRYPTION_KEYS: JSON.stringify({
+          1: Buffer.alloc(32, 0).toString('base64'),
+        }),
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*TOTP_ENCRYPTION_KEYS/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        COOKIE_SECRET: 'replace-with-a-strong-32-character-cookie-secret',
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*COOKIE_SECRET/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        COOKIE_SECRET: '0'.repeat(32),
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*COOKIE_SECRET/);
+  });
 });
 
 function productionEnvForSwagger(base: typeof validEnv) {

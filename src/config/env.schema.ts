@@ -17,6 +17,17 @@ const AES_256_KEY_BYTES = 32;
 const HEX_KEY_PATTERN = /^[0-9a-f]{64}$/i;
 const BASE64_KEY_PATTERN = /^[A-Za-z0-9+/]{43}=?$/;
 const BASE64URL_KEY_PATTERN = /^[A-Za-z0-9_-]{43}=?$/;
+const PLACEHOLDER_SECRET_PATTERN =
+  /(?:replace-with-|changeme|your[-_]?secret|placeholder)/i;
+
+/** Detects template placeholder strings or trivial single-character/zero-entropy secrets. */
+export function isPlaceholderOrLowEntropySecret(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return true;
+  if (PLACEHOLDER_SECRET_PATTERN.test(trimmed)) return true;
+  if (new Set(trimmed).size < 4) return true;
+  return false;
+}
 
 /** Decodes a 32-byte key from 64-char hex, base64, or base64url; returns null if invalid. */
 export function parseTotpEncryptionKey(raw: string): Buffer | null {
@@ -722,6 +733,41 @@ function validateCrossFields(
           'REDIS_URL must not disable Redis certificate verification with rejectUnauthorized=false in production',
         );
       }
+    }
+
+    for (const [version, pepper] of Object.entries(data.HMAC_PEPPERS)) {
+      if (isPlaceholderOrLowEntropySecret(pepper)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['HMAC_PEPPERS', version],
+          message:
+            'HMAC_PEPPERS must not contain placeholder or low-entropy values in production',
+        });
+      }
+    }
+
+    for (const [version, rawKey] of Object.entries(data.TOTP_ENCRYPTION_KEYS)) {
+      const keyBuf = parseTotpEncryptionKey(rawKey);
+      if (
+        !keyBuf ||
+        isPlaceholderOrLowEntropySecret(rawKey) ||
+        new Set(keyBuf).size < 4
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['TOTP_ENCRYPTION_KEYS', version],
+          message:
+            'TOTP_ENCRYPTION_KEYS must use high-entropy random 32-byte keys in production',
+        });
+      }
+    }
+
+    if (isPlaceholderOrLowEntropySecret(data.COOKIE_SECRET)) {
+      addIssue(
+        ctx,
+        'COOKIE_SECRET',
+        'COOKIE_SECRET must not contain placeholder or low-entropy values in production',
+      );
     }
   }
   if (data.MAIL_PROVIDER === 'smtp') {
