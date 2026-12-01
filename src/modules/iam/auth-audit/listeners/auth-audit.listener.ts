@@ -8,6 +8,8 @@ import {
   SECURITY_EVENTS,
   type RecoveryCodeFailedEvent,
   type RecoveryCodeLockedEvent,
+  type StepUpLockedEvent,
+  type StepUpVerificationFailedEvent,
   type TotpLockedEvent,
   type TotpVerificationFailedEvent,
 } from '@common/events/security.events.js';
@@ -108,6 +110,43 @@ export class AuthAuditListener
       }),
     );
   }
+
+  @OnEvent(SECURITY_EVENTS.STEP_UP_VERIFICATION_FAILED, { async: true })
+  handleStepUpVerificationFailed(
+    payload: StepUpVerificationFailedEvent,
+  ): Promise<void> {
+    return this.track(AuthAuditEventType.STEP_UP_VERIFICATION_FAILED, () =>
+      this.auditService.recordBestEffort({
+        eventType: AuthAuditEventType.STEP_UP_VERIFICATION_FAILED,
+        outcome: AuthAuditOutcome.FAILURE,
+        severity: AuthAuditSeverity.WARN,
+        userId: payload.userId,
+        failureReason: 'invalid_password',
+        metadata: { flow: payload.flow },
+        context: payload.context,
+      }),
+    );
+  }
+
+  @OnEvent(SECURITY_EVENTS.STEP_UP_LOCKED, { async: true })
+  handleStepUpLocked(payload: StepUpLockedEvent): Promise<void> {
+    return this.track(AuthAuditEventType.STEP_UP_LOCKED, () =>
+      this.auditService.recordBestEffort({
+        eventType: AuthAuditEventType.STEP_UP_LOCKED,
+        outcome: AuthAuditOutcome.DENIED,
+        severity: AuthAuditSeverity.WARN,
+        userId: payload.userId,
+        failureReason: 'step_up_locked',
+        metadata: {
+          flow: payload.flow,
+          lockSeconds: payload.lockSeconds,
+        },
+        context: payload.context,
+      }),
+    );
+  }
+
+
 
   async flush(): Promise<void> {
     while (this.inFlight.size > 0) {

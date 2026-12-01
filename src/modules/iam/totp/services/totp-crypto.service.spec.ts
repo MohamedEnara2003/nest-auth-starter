@@ -47,7 +47,8 @@ describe('TotpCryptoService', () => {
     const service = createService(0);
     // RFC 6238 Appendix B SHA1 seed: ASCII "12345678901234567890"
     const rfcSecret = new Secret({
-      buffer: Buffer.from('12345678901234567890', 'utf8'),
+      buffer: Uint8Array.from(Buffer.from('12345678901234567890', 'utf8'))
+        .buffer,
     }).base32;
 
     // 6-digit truncations of RFC 6238 SHA1 8-digit vectors:

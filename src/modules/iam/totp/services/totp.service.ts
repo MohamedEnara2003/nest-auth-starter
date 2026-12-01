@@ -12,6 +12,7 @@ import { AppLogger } from '@common/logger/logger.service.js';
 import { EnvConfig } from '@config/env.schema.js';
 import { EncryptionService } from '@infrastructure/crypto/services/encryption.service.js';
 import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
@@ -96,6 +97,7 @@ export class TotpService {
     private readonly config: ConfigService<EnvConfig, true>,
     private readonly cache: CacheService,
     private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly encryptionService: EncryptionService,
     private readonly totpCrypto: TotpCryptoService,
     private readonly totpCredentialRepo: UserTotpCredentialRepository,
@@ -619,9 +621,7 @@ export class TotpService {
   }
 
   private userDigest(userId: string): string {
-    return this.pepperService
-      .hash(HashPurpose.TOTP_STATE, userId)
-      .hash.toString('hex');
+    return this.redisKeyHasher.digest(HashPurpose.TOTP_STATE, userId);
   }
 
   private enrollmentSegments(userId: string): [string, string] {

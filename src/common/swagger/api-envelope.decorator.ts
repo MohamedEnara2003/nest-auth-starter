@@ -1,4 +1,9 @@
-import { applyDecorators, HttpStatus, type Type } from '@nestjs/common';
+import {
+  applyDecorators,
+  HttpStatus,
+  SetMetadata,
+  type Type,
+} from '@nestjs/common';
 import {
   ApiExtraModels,
   ApiHeader,
@@ -315,17 +320,26 @@ export function ApiStandardErrorResponse(
   );
 }
 
+export const REQUIRE_ORIGIN_CSRF_KEY = 'require_origin_csrf';
+
+export function RequireOriginCsrf(required = true) {
+  return SetMetadata(REQUIRE_ORIGIN_CSRF_KEY, required);
+}
+
 export function ApiOriginCsrfHeader(required = false) {
-  return ApiHeader({
-    name: 'Origin',
-    required,
-    description: required
-      ? 'Required by `CookieCsrfGuard` because this mutation sets or consumes an authentication cookie. Must match `APP_URL` or an entry in `CORS_ORIGINS` (browsers send this automatically on CORS/same-origin `fetch`/`POST`; non-browser clients must pass it explicitly).'
-      : 'Enforced by `CookieCsrfGuard` whenever any auth cookie (`__Secure-iam_rt`/`iam_rt`, `__Host-signup_token`, `oauth_tx`, `oauth_handoff`) accompanies an unsafe (`POST`/`PATCH`/`DELETE`) request. Must match `APP_URL` or `CORS_ORIGINS` when cookies are present.',
-    schema: {
-      type: 'string',
-      format: 'uri',
-      example: 'http://localhost:3000',
-    },
-  });
+  return applyDecorators(
+    ApiHeader({
+      name: 'Origin',
+      required,
+      description: required
+        ? 'Required by `CookieCsrfGuard` because this mutation sets or consumes an authentication cookie. Must match `APP_URL` or an entry in `CORS_ORIGINS` (browsers send this automatically on CORS/same-origin `fetch`/`POST`; non-browser clients must pass it explicitly).'
+        : 'Enforced by `CookieCsrfGuard` whenever any auth cookie (`__Secure-iam_rt`/`iam_rt`, `__Host-signup_token`, `oauth_tx`, `oauth_handoff`) accompanies an unsafe (`POST`/`PATCH`/`DELETE`) request. Must match `APP_URL` or `CORS_ORIGINS` when cookies are present.',
+      schema: {
+        type: 'string',
+        format: 'uri',
+        example: 'http://localhost:3000',
+      },
+    }),
+    RequireOriginCsrf(required),
+  );
 }

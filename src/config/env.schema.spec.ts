@@ -20,6 +20,7 @@ const validEnv = {
   JWT_REFRESH_TOKEN_EXPIRES_IN: '7d',
   ALLOW_INSECURE_INTERNAL_NETWORK: false,
   HMAC_PEPPERS: JSON.stringify({ 1: 'pepper-secret-0123456789-0123456789' }),
+  REDIS_KEY_SECRET: 'redis-key-secret-0123456789-0123456789',
   TOTP_ENCRYPTION_KEYS: JSON.stringify({
     1: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   }),
@@ -40,6 +41,9 @@ describe('environment validation', () => {
       SHORT_COOLDOWN_TIME: 60,
       LONG_COOLDOWN_TIME: 3600,
       PASSWORD_RESET_TTL_SECONDS: 3600,
+      PASSWORD_RESET_PATH: '/reset-password',
+      COOKIE_PREFIX: 'iam',
+      COOKIE_NAME: '__Secure-iam_rt',
     });
   });
 
@@ -650,6 +654,20 @@ describe('environment validation', () => {
         COOKIE_SECRET: '0'.repeat(32),
       }),
     ).toThrow(/Configuration validation failed[\s\S]*COOKIE_SECRET/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        REDIS_KEY_SECRET: 'replace-with-a-strong-32-character-redis-secret',
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*REDIS_KEY_SECRET/);
+
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        REDIS_KEY_SECRET: '0'.repeat(32),
+      }),
+    ).toThrow(/Configuration validation failed[\s\S]*REDIS_KEY_SECRET/);
   });
 });
 

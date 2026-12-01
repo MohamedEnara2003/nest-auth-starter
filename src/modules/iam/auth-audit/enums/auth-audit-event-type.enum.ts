@@ -26,10 +26,12 @@ export enum AuthAuditEventType {
   SESSION_REVOKED = 'session_revoked',
   SESSIONS_REVOKED_ALL = 'sessions_revoked_all',
 
-  // Password (3)
+  // Password & Step-Up (5)
   PASSWORD_RESET_REQUESTED = 'password_reset_requested',
   PASSWORD_RESET_CONFIRMED = 'password_reset_confirmed',
   PASSWORD_CHANGED = 'password_changed',
+  STEP_UP_VERIFICATION_FAILED = 'step_up_verification_failed',
+  STEP_UP_LOCKED = 'step_up_locked',
 
   // TOTP 2FA (9)
   TOTP_ENROLLMENT_STARTED = 'totp_enrollment_started',

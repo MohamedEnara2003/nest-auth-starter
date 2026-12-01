@@ -2,7 +2,9 @@ import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import { CookieCsrfGuard } from './cookie-csrf.guard.js';
+import { REQUIRE_ORIGIN_CSRF_KEY } from '@common/swagger/api-envelope.decorator.js';
 import {
   OAUTH_HANDOFF_COOKIE_NAME,
   OAUTH_HANDOFF_SECURE_COOKIE_NAME,
@@ -13,6 +15,7 @@ import {
 
 describe('CookieCsrfGuard', () => {
   const config = {
+    get: vi.fn((_key: string, defaultValue?: unknown) => defaultValue),
     getOrThrow: vi.fn(
       (key: string) =>
         ({
@@ -22,7 +25,11 @@ describe('CookieCsrfGuard', () => {
         })[key],
     ),
   };
-  const guard = new CookieCsrfGuard(config as unknown as ConfigService);
+  const reflector = new Reflector();
+  const guard = new CookieCsrfGuard(
+    config as unknown as ConfigService,
+    reflector,
+  );
 
   const makeContext = (
     method: string,
@@ -31,6 +38,19 @@ describe('CookieCsrfGuard', () => {
     url = '/api/v1/auth/logout',
   ) =>
     ({
+      getHandler: () => {
+        const handler = () => undefined;
+        const cookieSettingUrl =
+          method.toUpperCase() === 'POST' &&
+          url !== '/api/v1/auth/logout';
+        Reflect.defineMetadata(
+          REQUIRE_ORIGIN_CSRF_KEY,
+          cookieSettingUrl,
+          handler,
+        );
+        return handler;
+      },
+      getClass: () => class TestController {},
       switchToHttp: () => ({
         getRequest: () => ({
           method,
@@ -49,7 +69,7 @@ describe('CookieCsrfGuard', () => {
       { [OAUTH_TX_SECURE_COOKIE_NAME]: 'tx-secure' },
       { [OAUTH_HANDOFF_COOKIE_NAME]: 'handoff' },
       { [OAUTH_HANDOFF_SECURE_COOKIE_NAME]: 'handoff-secure' },
-    ]) {
+    ] as Record<string, string>[]) {
       const error = capture(() => guard.canActivate(makeContext('POST', cookies)));
 
       expect(error).toBeInstanceOf(AppException);

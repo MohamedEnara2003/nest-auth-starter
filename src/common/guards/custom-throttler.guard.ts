@@ -36,9 +36,17 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
 
   protected async throwThrottlingException(
     _context: ExecutionContext,
-    _throttlerLimitDetail: ThrottlerLimitDetail,
+    throttlerLimitDetail: ThrottlerLimitDetail,
   ): Promise<void> {
-    throw AppException.tooManyRequests();
+    const retryAfterSeconds =
+      throttlerLimitDetail.timeToBlockExpire > 0
+        ? throttlerLimitDetail.timeToBlockExpire
+        : throttlerLimitDetail.timeToExpire;
+    throw AppException.tooManyRequests(
+      undefined,
+      undefined,
+      retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : undefined,
+    );
   }
 
   private getUserTracker(userId: string): string {

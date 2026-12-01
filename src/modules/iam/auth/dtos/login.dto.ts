@@ -11,8 +11,9 @@ import {
   EmailField,
   PasswordField,
 } from '@common/decorators/validations/field.decorator.js';
+import { CaptchaRequestDto } from './captcha-request.dto.js';
 
-export class LoginDto {
+export class LoginDto extends CaptchaRequestDto {
   @ApiProperty({
     description: 'Account email address (trimmed and normalized to lowercase).',
     type: String,

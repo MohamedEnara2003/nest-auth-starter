@@ -92,14 +92,20 @@ describe('CustomThrottlerModule', () => {
     expect(tracker).toBeTypeOf('function');
     if (!tracker) return;
 
-    const first = await tracker({
-      body: { challengeId: 'challenge-one' },
-      ip: '198.51.100.10',
-    } as never);
-    const second = await tracker({
-      body: { challengeId: 'challenge-two' },
-      ip: '198.51.100.10',
-    } as never);
+    const first = await tracker(
+      {
+        body: { challengeId: 'challenge-one' },
+        ip: '198.51.100.10',
+      } as never,
+      {} as never,
+    );
+    const second = await tracker(
+      {
+        body: { challengeId: 'challenge-two' },
+        ip: '198.51.100.10',
+      } as never,
+      {} as never,
+    );
 
     expect(first).not.toBe(second);
     expect(first).not.toContain('challenge-one');
@@ -141,15 +147,21 @@ describe('CustomThrottlerModule', () => {
     if (!tokenTracker || !userTracker) return;
 
     const token = 'locator.secret-reset-token';
-    const tokenId = await tokenTracker({
-      body: { token },
-      ip: '198.51.100.11',
-    } as never);
+    const tokenId = await tokenTracker(
+      {
+        body: { token },
+        ip: '198.51.100.11',
+      } as never,
+      {} as never,
+    );
     const userId = 'private-user-id';
-    const sensitiveId = await userTracker({
-      user: { userId },
-      ip: '198.51.100.12',
-    } as never);
+    const sensitiveId = await userTracker(
+      {
+        user: { userId },
+        ip: '198.51.100.12',
+      } as never,
+      {} as never,
+    );
 
     expect(tokenId).not.toContain(token);
     expect(tokenId).not.toContain('198.51.100.11');

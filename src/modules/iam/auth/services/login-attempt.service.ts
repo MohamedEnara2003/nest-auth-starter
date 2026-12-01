@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvConfig } from '@config/env.schema.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { loadLuaScript } from '@infrastructure/redis/lua/lua-script.js';
@@ -37,7 +37,7 @@ const enum AttemptStatus {
 export class LoginAttemptService {
   constructor(
     private readonly cache: CacheService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly config: ConfigService<EnvConfig, true>,
   ) {}
 
@@ -82,9 +82,10 @@ export class LoginAttemptService {
   }
 
   private keys(normalizedEmail: string) {
-    const id = this.pepperService
-      .hash(HashPurpose.LOGIN_IDENTIFIER, normalizedEmail)
-      .hash.toString('hex');
+    const id = this.redisKeyHasher.digest(
+      HashPurpose.LOGIN_IDENTIFIER,
+      normalizedEmail,
+    );
     const build = (suffix: string) =>
       this.cache.buildKey(`{${id}}:${suffix}`, REDIS_PREFIXES.LOGIN_ATTEMPT);
 

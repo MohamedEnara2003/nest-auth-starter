@@ -65,4 +65,21 @@ describe('redact.util', () => {
       count: 3,
     });
   });
+
+  it('handles circular objects, dates, and buffers', () => {
+    const circular: Record<string, unknown> = { name: 'sample' };
+    circular.self = circular;
+
+    expect(
+      redactValue({
+        circular,
+        date: new Date('2026-01-01T00:00:00.000Z'),
+        buffer: Buffer.from('secret'),
+      }),
+    ).toEqual({
+      circular: { name: 'sample', self: '[Circular]' },
+      date: '2026-01-01T00:00:00.000Z',
+      buffer: '***REDACTED_BUFFER***',
+    });
+  });
 });

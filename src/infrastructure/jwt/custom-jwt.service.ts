@@ -1,10 +1,14 @@
 import type { EnvConfig } from '@config/env.schema.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
+import {
+  AUTH_CLAIMS_CONTRIBUTOR,
+  type IAuthClaimsContributor,
+} from './auth-claims-contributor.interface.js';
 import type {
   AccessTokenResult,
   IssueAccessTokenInput,
@@ -28,6 +32,9 @@ export class CustomJwtService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly config: ConfigService<EnvConfig, true>,
+    @Optional()
+    @Inject(AUTH_CLAIMS_CONTRIBUTOR)
+    private readonly claimsContributor?: IAuthClaimsContributor,
   ) {}
 
   // ---------- Issue ----------
@@ -36,11 +43,22 @@ export class CustomJwtService {
     input: IssueAccessTokenInput,
   ): Promise<AccessTokenResult> {
     const jti = randomUUID();
-    const token = await this.signAccessToken({
-      sub: input.userId,
-      sid: input.sessionId,
-      role: input.role,
-    }, jti);
+    const contributed = this.claimsContributor
+      ? await this.claimsContributor.contributeClaims({
+          userId: input.userId,
+          sessionId: input.sessionId,
+          role: input.role,
+        })
+      : undefined;
+    const token = await this.signAccessToken(
+      {
+        ...contributed,
+        sub: input.userId,
+        sid: input.sessionId,
+        role: input.role,
+      },
+      jti,
+    );
 
     const { exp } = this.readTimes(token);
     return {

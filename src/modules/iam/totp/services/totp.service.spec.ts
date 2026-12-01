@@ -6,6 +6,7 @@ import { AppLogger } from '@common/logger/logger.service.js';
 import type { EnvConfig } from '@config/env.schema.js';
 import { EncryptionService } from '@infrastructure/crypto/services/encryption.service.js';
 import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
@@ -41,13 +42,16 @@ describe('TotpService', () => {
       TOTP_LOCK_SECONDS: 900,
       RECOVERY_CODE_MAX_FAILED_ATTEMPTS: options?.recoveryMaxFailedAttempts ?? 5,
       RECOVERY_CODE_LOCK_SECONDS: 900,
+      REDIS_KEY_SECRET: 'totp-spec-redis-key-secret-at-least-32-chars',
     };
 
     const config = {
       get: vi.fn((key: keyof typeof configMap) => configMap[key]),
+      getOrThrow: vi.fn((key: keyof typeof configMap) => configMap[key]),
     } as unknown as ConfigService<EnvConfig, true>;
 
     const pepperService = new PepperService(config);
+    const redisKeyHasher = new RedisKeyHasherService(config);
     const encryptionService = new EncryptionService(config);
     const totpCrypto = new TotpCryptoService(config);
 
@@ -158,6 +162,7 @@ describe('TotpService', () => {
       config,
       cache,
       pepperService,
+      redisKeyHasher,
       encryptionService,
       totpCrypto,
       totpCredentialRepo,

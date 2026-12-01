@@ -24,4 +24,11 @@ describe('queue job options', () => {
       removeOnFail: { age: 3600 },
     });
   });
+
+  it('rejects missing Redis configuration in production', () => {
+    const config = new ConfigService({ NODE_ENV: 'production' });
+    expect(() => createBullRootConfig(config)).toThrow(
+      'REDIS_URL is required in production',
+    );
+  });
 });

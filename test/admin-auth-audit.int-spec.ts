@@ -1,24 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import fastifyCookie from '@fastify/cookie';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import {
-  FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
-import type { FastifyInstance } from 'fastify';
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { installRequestContextHook } from '@common/http/request-context.hook.js';
-import { RequestContextService } from '@common/context/request-context.service.js';
 import { SystemRoleEnum } from '@common/enums/roles.enum.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { AppLogger } from '@common/logger/logger.service.js';
-import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
+import { configureApp, createFastifyAdapter } from '../src/app.bootstrap.js';
+import { validateEnv } from '../src/config/env.schema.js';
 import { HashingService } from '@infrastructure/crypto/services/hashing.service.js';
 import { getDataSourceOptions } from '@infrastructure/database/data-source.js';
 import { CustomJwtService } from '@infrastructure/jwt/custom-jwt.service.js';
@@ -69,6 +66,7 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
   const originalEnv: Record<string, string | undefined> = {};
 
   beforeAll(async () => {
+    const env = validateEnv(process.env);
     const envOverrides: Record<string, string> = {
       THROTTLE_SHORT_LIMIT: '1000',
       THROTTLE_DEFAULT_LIMIT: '1000',
@@ -100,22 +98,12 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
     vi.spyOn(queue, 'add').mockResolvedValue({ id: 'mail-job-1' } as never);
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter({ trustProxy: true }),
+      createFastifyAdapter(env),
     );
     config = app.get(ConfigService);
     appUrl = config.getOrThrow<string>('APP_URL');
 
-    await app.register(fastifyCookie, {
-      secret: config.getOrThrow<string>('COOKIE_SECRET'),
-    });
-    installRequestContextHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-      app.get(RequestContextService),
-    );
-    app.setGlobalPrefix('api/v1');
-    installAuthNoStoreHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-    );
+    await configureApp(app, env);
 
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
@@ -182,7 +170,7 @@ describe('Admin Auth Audit HTTP integration (migration-backed)', () => {
         role,
         status: UserStatus.ACTIVE,
         emailVerifiedAt: new Date(),
-        locale: 'en',
+        locale: SupportedLanguage.EN,
       }),
     );
     createdUserIds.push(user.id);

@@ -12,6 +12,7 @@ import { ResetLegacyEmailOtpTwoFactor1770000000004 } from '../src/infrastructure
 import { AddOAuthUnlinkedSessionRevokeReason1770000000005 } from '../src/infrastructure/database/migrations/1770000000005-AddOAuthUnlinkedSessionRevokeReason.js';
 import { AddAuthAuditLogs1770000000006 } from '../src/infrastructure/database/migrations/1770000000006-AddAuthAuditLogs.js';
 import { AddRoleChangedSessionRevokeReason1770000000007 } from '../src/infrastructure/database/migrations/1770000000007-AddRoleChangedSessionRevokeReason.js';
+import { AddPhase3PerformanceIndexes1770000000008 } from '../src/infrastructure/database/migrations/1770000000008-AddPhase3PerformanceIndexes.js';
 import { LegacyTwoFactorResetNotifier } from '../src/modules/iam/users/services/legacy-two-factor-reset-notifier.service.js';
 
 describe('database migrations', () => {
@@ -24,12 +25,12 @@ describe('database migrations', () => {
     await dataSource.initialize();
     try {
       const expectedMigrations = dataSource.migrations
-        .map(({ name }) => name)
+        .map(({ name }) => name ?? '')
         .sort((left, right) => left.localeCompare(right));
       const appliedMigrations = await dataSource.runMigrations();
       expect(
         appliedMigrations
-          .map(({ name }) => name)
+          .map(({ name }) => name ?? '')
           .sort((left, right) => left.localeCompare(right)),
       ).toEqual(expectedMigrations);
       expect(await dataSource.showMigrations()).toBe(false);
@@ -119,6 +120,14 @@ describe('database migrations', () => {
       expect(latestConstraint[0]?.def).toContain('role_changed');
 
       await dataSource.undoLastMigration();
+      const performanceIndexesAfterUndo = (await dataSource.query(
+        `SELECT indexname FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND indexname IN ('users_created_at_id_idx', 'user_sessions_revoked_at_idx')`,
+      )) as Array<{ indexname: string }>;
+      expect(performanceIndexesAfterUndo).toEqual([]);
+
+      await dataSource.undoLastMigration();
       const afterRoleUndoConstraint = (await dataSource.query(
         `SELECT pg_get_constraintdef(oid) AS def
          FROM pg_constraint
@@ -165,12 +174,13 @@ describe('database migrations', () => {
         /irreversible/i,
       );
 
-      // Re-apply 1770000000005, 1770000000006, and 1770000000007 and verify zero schema diff + triggers
+      // Re-apply 1770000000005, 1770000000006, 1770000000007, and 1770000000008
       const reapplied = await dataSource.runMigrations();
       expect(reapplied.map(({ name }) => name)).toEqual([
         new AddOAuthUnlinkedSessionRevokeReason1770000000005().name,
         new AddAuthAuditLogs1770000000006().name,
         new AddRoleChangedSessionRevokeReason1770000000007().name,
+        new AddPhase3PerformanceIndexes1770000000008().name,
       ]);
       const reappliedTriggers = (await dataSource.query(
         `SELECT tgname
@@ -235,7 +245,11 @@ describe('database migrations', () => {
         .log();
       expect(
         postRoundTripDiff.upQueries.filter(
-          ({ query }) => !query.includes('"auth_audit_logs"'),
+          ({ query }) =>
+            !query.includes('"auth_audit_logs"') &&
+            !query.includes('users_created_at_id_idx') &&
+            !query.includes('user_sessions_revoked_at_idx') &&
+            !query.includes('user_sessions_absolute_expires_at_idx'),
         ),
       ).toEqual([]);
     } finally {

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: auth_user
+          POSTGRES_PASSWORD: auth_password
+          POSTGRES_DB: nest_auth_starter
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U auth_user -d nest_auth_starter"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DB_URL: postgresql://auth_user:auth_password@127.0.0.1:5432/nest_auth_starter
+      INTEGRATION_DB_URL: postgresql://auth_user:auth_password@127.0.0.1:5432/nest_auth_starter_integration_test
+      MIGRATION_TEST_DB_URL: postgresql://auth_user:auth_password@127.0.0.1:5432/nest_auth_starter_migrations_integration_test
+      REDIS_URL: redis://127.0.0.1:6379
+      INTEGRATION_REDIS_URL: redis://127.0.0.1:6379/15
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm run check:deploy-config
+      - run: npm run test:migrations
+      - run: npm run test:integration
+      - run: npm run test:e2e
+      - run: npm run openapi:export && git diff --exit-code openapi.json
+      - run: npm audit --omit=dev

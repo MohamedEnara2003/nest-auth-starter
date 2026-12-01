@@ -9,7 +9,7 @@ import {
 } from '@infrastructure/cookies/cookie.constants.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { HashingService } from '@infrastructure/crypto/services/hashing.service.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
@@ -49,7 +49,7 @@ const SIGNUP_START_MIN_RESPONSE_MS = 200;
 export class SignupService {
   constructor(
     private readonly otpService: OtpService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly hashingService: HashingService,
     private readonly cache: CacheService,
     private readonly cookieService: CookieService,
@@ -138,9 +138,10 @@ export class SignupService {
     }
 
     const signupToken = randomBytes(32).toString('base64url');
-    const tokenHash = this.pepperService
-      .hash(HashPurpose.SIGNUP_TOKEN, signupToken)
-      .hash.toString('hex');
+    const tokenHash = this.redisKeyHasher.digest(
+      HashPurpose.SIGNUP_TOKEN,
+      signupToken,
+    );
     const normalizedEmail = email.trim().toLowerCase();
     const uaHash = createHash('sha256').update(userAgent).digest('hex');
 
@@ -178,9 +179,10 @@ export class SignupService {
       throw AppException.unauthorized(ErrorCode.AUTH_TOKEN_INVALID);
     }
 
-    const tokenHash = this.pepperService
-      .hash(HashPurpose.SIGNUP_TOKEN, signupToken)
-      .hash.toString('hex');
+    const tokenHash = this.redisKeyHasher.digest(
+      HashPurpose.SIGNUP_TOKEN,
+      signupToken,
+    );
     const signupData = await this.cache.get<SignupTokenMetadata>(
       tokenHash,
       REDIS_PREFIXES.SIGNUP_TOKEN,

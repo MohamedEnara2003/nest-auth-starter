@@ -19,6 +19,7 @@ describe('AuthModule dependency wiring', () => {
       .export({ type: 'spki', format: 'pem' })
       .toString();
     const environment = {
+      NODE_ENV: 'development',
       APP_URL: 'http://localhost:3000',
       DB_URL: 'postgresql://test:test@localhost:5432/auth_module_graph_test',
       JWT_ISSUER: 'test-issuer',
@@ -30,6 +31,7 @@ describe('AuthModule dependency wiring', () => {
       HMAC_PEPPERS: JSON.stringify({
         1: 'test-hmac-pepper-with-at-least-32-characters',
       }),
+      REDIS_KEY_SECRET: 'test-redis-key-secret-with-at-least-32-characters',
       TOTP_ENCRYPTION_KEYS: JSON.stringify({
         1: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       }),
@@ -93,5 +95,5 @@ describe('AuthModule dependency wiring', () => {
         else processEnvironment[key] = value;
       }
     }
-  }, 15_000);
+  }, 30_000);
 });

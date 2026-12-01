@@ -94,6 +94,9 @@ export class PasswordManagementService {
         );
         const tokenHash = this.pepper.hash(HashPurpose.RESET_TOKEN, secret);
         const now = new Date();
+        const resetPath = this.config.getOrThrow('PASSWORD_RESET_PATH', {
+          infer: true,
+        });
         const expiresAt = new Date(
           now.getTime() +
             this.config.getOrThrow('PASSWORD_RESET_TTL_SECONDS', {
@@ -117,7 +120,7 @@ export class PasswordManagementService {
               expiresAt,
               usedAt: null,
               requestedIp: null,
-              redirectPath: null,
+              redirectPath: resetPath,
             },
             entityManager,
           );
@@ -129,7 +132,7 @@ export class PasswordManagementService {
         if (!['http:', 'https:'].includes(appUrl.protocol)) {
           throw new Error('APP_URL must use HTTP or HTTPS');
         }
-        const resetUrl = new URL('/reset-password', appUrl);
+        const resetUrl = new URL(resetPath, appUrl);
         resetUrl.searchParams.set('token', `${locator}.${secret}`);
         payload = {
           type: 'send',
@@ -298,6 +301,7 @@ export class PasswordManagementService {
     const verifiedCredential = await this.credentialVerification.verifyPassword(
       user.userId,
       dto.currentPassword,
+      'change_password',
     );
     if (!verifiedCredential) throw this.invalidCredentials();
 

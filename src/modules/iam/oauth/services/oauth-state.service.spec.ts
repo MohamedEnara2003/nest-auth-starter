@@ -1,7 +1,8 @@
 import type { ConfigService } from '@nestjs/config';
 import type { EnvConfig } from '@config/env.schema.js';
-import type { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import type { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
+import type { LuaScript } from '@infrastructure/redis/lua/lua-script.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { OAuthProvider } from '../enums/oauth-provider.enum.js';
@@ -11,7 +12,7 @@ describe('OAuthStateService', () => {
   let store: Map<string, unknown>;
   let claims: Map<string, string>;
   let service: OAuthStateService;
-  let pepperService: { hash: ReturnType<typeof vi.fn> };
+  let redisKeyHasher: { digest: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     store = new Map();
@@ -29,7 +30,7 @@ describe('OAuthStateService', () => {
         store.delete(`${ns}:${segment}`);
       }),
       runScript: vi.fn(
-        async (script: string, keys: string[], args: string[]) => {
+        async (script: LuaScript, keys: string[], args: string[]) => {
           if (script === PENDING_STATE_SCRIPTS.claim) {
             const [stateKey, claimKey] = keys;
             if (!store.has(stateKey) || claims.has(claimKey)) return 0;
@@ -58,11 +59,10 @@ describe('OAuthStateService', () => {
       ),
     } as unknown as CacheService;
 
-    pepperService = {
-      hash: vi.fn((purpose: HashPurpose, value: string) => ({
-        hash: Buffer.from(`${purpose}:${value}`).subarray(0, 32),
-        version: 1,
-      })),
+    redisKeyHasher = {
+      digest: vi.fn((purpose: HashPurpose, value: string) =>
+        Buffer.from(`${purpose}:${value}`).subarray(0, 32).toString('hex'),
+      ),
     };
 
     const config = {
@@ -73,7 +73,7 @@ describe('OAuthStateService', () => {
 
     service = new OAuthStateService(
       cache,
-      pepperService as unknown as PepperService,
+      redisKeyHasher as unknown as RedisKeyHasherService,
       config,
     );
   });
@@ -88,7 +88,7 @@ describe('OAuthStateService', () => {
       nonce: 'nonce-1',
     });
 
-    expect(pepperService.hash).toHaveBeenCalledWith(
+    expect(redisKeyHasher.digest).toHaveBeenCalledWith(
       HashPurpose.OAUTH_STATE,
       'raw-state-1',
     );
@@ -133,7 +133,7 @@ describe('OAuthStateService', () => {
       userAgent: 'Mozilla/5.0 TestBrowser',
     });
 
-    expect(pepperService.hash).toHaveBeenCalledWith(
+    expect(redisKeyHasher.digest).toHaveBeenCalledWith(
       HashPurpose.OAUTH_HANDOFF,
       created.handoffCode,
     );

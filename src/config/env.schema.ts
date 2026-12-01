@@ -187,10 +187,14 @@ const appShape = {
   ),
   CORS_ORIGINS: z.string().default(''),
   SWAGGER_ENABLED: optionalEnvBoolean(),
+  TURNSTILE_SECRET_KEY: optionalNonEmptyString(),
 };
 
 const databaseShape = {
   DB_URL: requiredString('DB_URL'),
+  DB_POOL_MAX: z.coerce.number().int().positive().default(20),
+  DB_IDLE_TIMEOUT_MS: positiveInt(30_000),
+  DB_CONNECT_TIMEOUT_MS: positiveInt(5_000),
   ALLOW_INSECURE_INTERNAL_NETWORK: envBoolean(false),
   TRANSACTION_NESTED_GUARD: z.enum(['throw', 'log']).optional(),
 };
@@ -246,6 +250,7 @@ const cryptoShape = {
   HMAC_PEPPERS: z.preprocess(parseJsonString, PeppersRecordSchema),
   // Optional: highest version is auto-selected in the final transform
   HMAC_PEPPER_CURRENT: z.coerce.number().int().min(1).max(255).optional(),
+  REDIS_KEY_SECRET: secret('REDIS_KEY_SECRET'),
   TOTP_ENCRYPTION_KEYS: z.preprocess(parseJsonString, TotpKeysRecordSchema),
   // Optional: highest version is auto-selected in the final transform
   TOTP_ENCRYPTION_KEY_CURRENT: z.coerce
@@ -285,6 +290,15 @@ const authShape = {
   LOGIN_LOCK_BASE_SECONDS: positiveInt(60),
   LOGIN_LOCK_MAX_SECONDS: positiveInt(3600),
   PASSWORD_RESET_TTL_SECONDS: positiveInt(3600),
+  PASSWORD_RESET_PATH: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => value.startsWith('/'), {
+      error: 'PASSWORD_RESET_PATH must start with /',
+    })
+    .default('/reset-password'),
+  PASSWORD_RESET_RETENTION_DAYS: positiveInt(7),
 
   // TOTP & Recovery Codes
   TOTP_ISSUER: z.preprocess(
@@ -356,6 +370,14 @@ const cookieShape = {
   COOKIE_SECRET: secret('COOKIE_SECRET'),
   COOKIE_SECURE: envBoolean(true),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  COOKIE_PREFIX: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_-]{1,24}$/i, {
+      error:
+        'COOKIE_PREFIX must be 1-24 alphanumeric, underscore, or hyphen characters',
+    })
+    .default('iam'),
   COOKIE_NAME: z.string().optional(),
   COOKIE_DOMAIN: z.string().optional(),
 };
@@ -769,6 +791,14 @@ function validateCrossFields(
         'COOKIE_SECRET must not contain placeholder or low-entropy values in production',
       );
     }
+
+    if (isPlaceholderOrLowEntropySecret(data.REDIS_KEY_SECRET)) {
+      addIssue(
+        ctx,
+        'REDIS_KEY_SECRET',
+        'REDIS_KEY_SECRET must not contain placeholder or low-entropy values in production',
+      );
+    }
   }
   if (data.MAIL_PROVIDER === 'smtp') {
     if (!data.SMTP_HOST) {
@@ -825,7 +855,10 @@ export const EnvSchema = z
         data.TOTP_ENCRYPTION_KEY_CURRENT ?? highestTotpKey,
       TOTP_ISSUER: data.TOTP_ISSUER ?? (trimmedAppName || 'App'),
       COOKIE_NAME:
-        data.COOKIE_NAME ?? (data.COOKIE_SECURE ? '__Secure-iam_rt' : 'iam_rt'),
+        data.COOKIE_NAME ??
+        (data.COOKIE_SECURE
+          ? `__Secure-${data.COOKIE_PREFIX}_rt`
+          : `${data.COOKIE_PREFIX}_rt`),
       OAUTH_FRONTEND_REDIRECT_URL:
         data.OAUTH_FRONTEND_REDIRECT_URL ??
         new URL('/auth/oauth/callback', data.APP_URL).toString(),

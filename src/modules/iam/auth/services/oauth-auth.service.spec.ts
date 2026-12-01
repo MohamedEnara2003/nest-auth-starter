@@ -96,10 +96,9 @@ describe('OAuthAuthService', () => {
     ipAddress: '203.0.113.10',
     userAgent: 'OAuth-Test-Agent/1.0',
     deviceType: DeviceTypeEnum.DESKTOP,
-    deviceName: 'Chrome on Windows',
     deviceId: 'dev-1',
     browser: 'Chrome',
-    os: 'Windows',
+    operatingSystem: 'Windows',
   };
 
   const emptyGeo: IGeoInfo = {
@@ -466,7 +465,7 @@ describe('OAuthAuthService', () => {
     const uniqueError = new QueryFailedError('INSERT', [], {
       code: '23505',
       constraint: 'user_oauth_accounts_provider_subject_uq',
-    });
+    } as never);
     oauthAccountRepo.findByProviderSubject
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 'link-existing', userId: 'user-1' });
@@ -547,7 +546,7 @@ describe('OAuthAuthService', () => {
       new QueryFailedError('INSERT', [], {
         code: '23505',
         constraint: 'user_oauth_accounts_provider_subject_uq',
-      }),
+      } as never),
     );
     const conflictReply = makeReply();
     await service.callback(

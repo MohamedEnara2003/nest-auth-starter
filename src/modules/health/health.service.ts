@@ -16,12 +16,23 @@ import { QueueHealthService } from '@infrastructure/queue/queue-health.service.j
 const CHECK_TIMEOUT_MS = 2000;
 
 const withTimeout = <T>(p: Promise<T>, ms = CHECK_TIMEOUT_MS): Promise<T> =>
-  Promise.race([
-    p,
-    new Promise<never>((_, rej) =>
-      setTimeout(() => rej(new Error('Health check timeout')), ms),
-    ),
-  ]);
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Health check timeout')),
+      ms,
+    );
+    timer.unref?.();
+    p.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 
 @Injectable()
 export class HealthService {

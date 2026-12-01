@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvConfig } from '@config/env.schema.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
@@ -17,7 +17,7 @@ import type {
 export class LoginChallengeService {
   constructor(
     private readonly cache: CacheService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly config: ConfigService<EnvConfig, true>,
   ) {}
 
@@ -110,9 +110,10 @@ export class LoginChallengeService {
   }
 
   private keySegments(challengeId: string): [string, string] {
-    const digest = this.pepperService
-      .hash(HashPurpose.LOGIN_CHALLENGE, challengeId)
-      .hash.toString('hex');
+    const digest = this.redisKeyHasher.digest(
+      HashPurpose.LOGIN_CHALLENGE,
+      challengeId,
+    );
     return [
       `{${digest}}:login-challenge-state`,
       `{${digest}}:login-challenge-claim`,

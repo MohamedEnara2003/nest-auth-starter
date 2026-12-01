@@ -7,7 +7,10 @@ import { SessionMaintenanceService } from './session-maintenance.service.js';
 describe('SessionMaintenanceService', () => {
   let service: SessionMaintenanceService;
   let repo: Record<string, ReturnType<typeof vi.fn>>;
-  let revocationWriter: { revokeMany: ReturnType<typeof vi.fn> };
+  let revocationWriter: {
+    revokeMany: ReturnType<typeof vi.fn>;
+    clearActiveMany: ReturnType<typeof vi.fn>;
+  };
   let logger: { error: ReturnType<typeof vi.fn> };
   let query: Record<string, ReturnType<typeof vi.fn>>;
   const operations: string[] = [];
@@ -15,6 +18,7 @@ describe('SessionMaintenanceService', () => {
   beforeEach(() => {
     operations.length = 0;
     query = {
+      select: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
@@ -36,6 +40,9 @@ describe('SessionMaintenanceService', () => {
       revokeMany: vi.fn(async (sessionIds: readonly string[]) => {
         operations.push(`redis-revoke:${sessionIds.join(',')}`);
       }),
+      clearActiveMany: vi.fn(async (sessionIds: readonly string[]) => {
+        operations.push(`redis-active-delete:${sessionIds.join(',')}`);
+      }),
     };
     logger = { error: vi.fn() };
     service = new SessionMaintenanceService(
@@ -45,14 +52,17 @@ describe('SessionMaintenanceService', () => {
       {
         getOrThrow: vi.fn().mockReturnValue(30),
       } as unknown as ConfigService,
+      {
+        set: vi.fn().mockResolvedValue('OK'),
+      } as never,
     );
   });
 
   it('reconciles expired and revoked sessions in ordered pages', async () => {
-    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
       id: `session-${index.toString().padStart(3, '0')}`,
     }));
-    const secondPage = [{ id: 'session-100' }];
+    const secondPage = [{ id: 'session-500' }];
     const secondQuery = {
       ...query,
       where: vi.fn().mockReturnThis(),
@@ -73,15 +83,15 @@ describe('SessionMaintenanceService', () => {
       firstPage.map(({ id }) => id),
     );
     expect(revocationWriter.revokeMany).toHaveBeenNthCalledWith(2, [
-      'session-100',
+      'session-500',
     ]);
     expect(secondQuery.andWhere).toHaveBeenCalledWith(
       'session.id > :lastId',
-      { lastId: 'session-099' },
+      { lastId: 'session-499' },
     );
   });
 
-  it('deletes expired DB rows before reconciling their Redis keys', async () => {
+  it('deletes expired DB rows without rewriting their Redis fences', async () => {
     repo.find
       .mockImplementationOnce(async () => [{ id: 'expired-session' }])
       .mockResolvedValueOnce([]);
@@ -90,7 +100,7 @@ describe('SessionMaintenanceService', () => {
 
     expect(operations).toEqual([
       'database-delete',
-      'redis-revoke:expired-session',
+      'redis-active-delete:expired-session',
     ]);
     expect(query.whereInIds).toHaveBeenCalledWith(['expired-session']);
   });

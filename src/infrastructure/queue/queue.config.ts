@@ -11,15 +11,25 @@ import {
 
 export const createBullRootConfig = (
   config: ConfigService,
-): BullRootModuleOptions => ({
-  prefix: REDIS_PREFIXES.QUEUE,
-  connection: {
-    url: config.get<string>('REDIS_URL', 'redis://localhost:6379'),
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-  },
-  defaultJobOptions: DEFAULT_JOB_OPTIONS,
-});
+): BullRootModuleOptions => {
+  const redisUrl =
+    config.get<string>('REDIS_URL') ??
+    (config.get<string>('NODE_ENV') === 'production'
+      ? undefined
+      : 'redis://localhost:6379');
+  if (!redisUrl) {
+    throw new Error('REDIS_URL is required in production');
+  }
+  return {
+    prefix: REDIS_PREFIXES.QUEUE,
+    connection: {
+      url: redisUrl,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+    },
+    defaultJobOptions: DEFAULT_JOB_OPTIONS,
+  };
+};
 
 export const resolveJobOptions = (
   name: QueueName,

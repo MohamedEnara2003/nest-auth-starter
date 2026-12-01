@@ -7922,7 +7922,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Verifies email and Argon2id password credentials using constant-time dummy verification for unknown or locked identifiers. Requires an allow-listed `Origin` header (`CookieCsrfGuard`).\n\n- **2FA disabled**: Issues a session, sets the HttpOnly refresh token cookie (`__Secure-iam_rt` / `iam_rt`), evicts oldest sessions beyond `MAX_ACTIVE_SESSIONS`, and returns `SessionTokenResponseDto`.\n- **2FA enabled**: Returns `LoginChallengeResponseDto` (`{ requiresVerification: true, challengeId, expiresAt }`) without setting a session cookie; follow up with `POST /api/v1/auth/login/verify` or `POST /api/v1/auth/login/recovery`.",
+        "description": "Verifies email and Argon2id password credentials using constant-time dummy verification for unknown or locked identifiers. Requires an allow-listed `Origin` header (`CookieCsrfGuard`). When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is also required.\n\n- **2FA disabled**: Issues a session, sets the HttpOnly refresh token cookie (`__Secure-iam_rt` / `iam_rt`), evicts oldest sessions beyond `MAX_ACTIVE_SESSIONS`, and returns `SessionTokenResponseDto`.\n- **2FA enabled**: Returns `LoginChallengeResponseDto` (`{ requiresVerification: true, challengeId, expiresAt }`) without setting a session cookie; follow up with `POST /api/v1/auth/login/verify` or `POST /api/v1/auth/login/recovery`.",
         "operationId": "AuthController_login",
         "parameters": [
           {
@@ -8126,7 +8126,7 @@
             }
           },
           "403": {
-            "description": "Missing or disallowed `Origin` header (`CookieCsrfGuard`).",
+            "description": "Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated UUIDv4 request correlation identifier.",
@@ -8154,7 +8154,8 @@
                         "errorCode": {
                           "type": "string",
                           "enum": [
-                            "AUTH_ORIGIN_REQUIRED"
+                            "AUTH_ORIGIN_REQUIRED",
+                            "AUTHZ_FORBIDDEN"
                           ],
                           "example": "AUTH_ORIGIN_REQUIRED"
                         },
@@ -9562,7 +9563,7 @@
     },
     "/api/v1/auth/signup/start": {
       "post": {
-        "description": "Enumeration-safe signup initiation with a `200ms` minimum response time floor. Sends a 6-digit OTP to unregistered emails (`OTP_EXPIRATION_TIME`, default `300s`), sends an \"account already exists\" notice to registered emails, and suppresses internal OTP cooldown errors so both cases return identical `{ status: \"sent\", cooldownMs: 0 }`.",
+        "description": "Enumeration-safe signup initiation with a `200ms` minimum response time floor. Sends a 6-digit OTP to unregistered emails (`OTP_EXPIRATION_TIME`, default `300s`), sends an \"account already exists\" notice to registered emails, and suppresses internal OTP cooldown errors so both cases return identical `{ status: \"sent\", cooldownMs: 0 }`. When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is required.",
         "operationId": "AuthController_startSignup",
         "parameters": [
           {
@@ -9704,7 +9705,7 @@
             }
           },
           "403": {
-            "description": "An auth cookie accompanied the request without an allow-listed `Origin` header (`CookieCsrfGuard`).",
+            "description": "Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated UUIDv4 request correlation identifier.",
@@ -9732,7 +9733,8 @@
                         "errorCode": {
                           "type": "string",
                           "enum": [
-                            "AUTH_ORIGIN_REQUIRED"
+                            "AUTH_ORIGIN_REQUIRED",
+                            "AUTHZ_FORBIDDEN"
                           ],
                           "example": "AUTH_ORIGIN_REQUIRED"
                         },
@@ -10856,7 +10858,7 @@
     },
     "/api/v1/auth/password-reset/request": {
       "post": {
-        "description": "Enumeration-safe password reset initiation (`200ms` minimum response floor). Invalidates previous unused reset tokens for the user, persists a new pepper-hashed reset token (`PASSWORD_RESET_TTL_SECONDS`, default `3600s`), and enqueues an email containing `${APP_URL}/reset-password?token=<locator>.<secret>` when an active verified user exists (including OAuth-only accounts setting an initial password).",
+        "description": "Enumeration-safe password reset initiation (`200ms` minimum response floor). Invalidates previous unused reset tokens for the user, persists a new pepper-hashed reset token (`PASSWORD_RESET_TTL_SECONDS`, default `3600s`), and enqueues an email containing `${APP_URL}/reset-password?token=<locator>.<secret>` when an active verified user exists (including OAuth-only accounts setting an initial password). When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is required.",
         "operationId": "AuthController_requestPasswordReset",
         "parameters": [
           {
@@ -10998,7 +11000,7 @@
             }
           },
           "403": {
-            "description": "An auth cookie accompanied the request without an allow-listed `Origin` header (`CookieCsrfGuard`).",
+            "description": "Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated UUIDv4 request correlation identifier.",
@@ -11026,7 +11028,8 @@
                         "errorCode": {
                           "type": "string",
                           "enum": [
-                            "AUTH_ORIGIN_REQUIRED"
+                            "AUTH_ORIGIN_REQUIRED",
+                            "AUTHZ_FORBIDDEN"
                           ],
                           "example": "AUTH_ORIGIN_REQUIRED"
                         },
@@ -13530,6 +13533,8 @@
           "password_reset_requested",
           "password_reset_confirmed",
           "password_changed",
+          "step_up_verification_failed",
+          "step_up_locked",
           "totp_enrollment_started",
           "totp_enabled",
           "totp_disabled",
@@ -14762,6 +14767,11 @@
       "LoginDto": {
         "type": "object",
         "properties": {
+          "cf-turnstile-response": {
+            "type": "string",
+            "description": "Cloudflare Turnstile response token. Required when TURNSTILE_SECRET_KEY is configured.",
+            "maxLength": 2048
+          },
           "email": {
             "type": "string",
             "description": "Account email address (trimmed and normalized to lowercase).",
@@ -14857,6 +14867,11 @@
       "SignupStartDto": {
         "type": "object",
         "properties": {
+          "cf-turnstile-response": {
+            "type": "string",
+            "description": "Cloudflare Turnstile response token. Required when TURNSTILE_SECRET_KEY is configured.",
+            "maxLength": 2048
+          },
           "email": {
             "type": "string",
             "description": "Candidate signup email address (trimmed and lowercased). Sends a 6-digit OTP if unregistered or an account-exists notice if already registered.",
@@ -14948,6 +14963,11 @@
       "RequestPasswordResetDto": {
         "type": "object",
         "properties": {
+          "cf-turnstile-response": {
+            "type": "string",
+            "description": "Cloudflare Turnstile response token. Required when TURNSTILE_SECRET_KEY is configured.",
+            "maxLength": 2048
+          },
           "email": {
             "type": "string",
             "description": "Account email address (trimmed and lowercased). Enumeration-safe: always returns `202 Accepted` regardless of whether an active verified account exists.",

@@ -218,7 +218,7 @@ function createHarness(
       };
     }),
   } as unknown as HashingService;
-  const env = {
+  const env: Record<string, string | undefined> = {
     SUPER_ADMIN_EMAIL: ' Root@Example.Test ',
     SUPER_ADMIN_PASS: 'StrongPass-123!',
     SUPER_ADMIN_NAME: ' Root Admin ',

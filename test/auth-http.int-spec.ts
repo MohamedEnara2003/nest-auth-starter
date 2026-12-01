@@ -12,17 +12,15 @@ import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import {
-  FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule';
 import { SkipThrottle } from '@nestjs/throttler';
 import { getQueueToken } from '@nestjs/bullmq';
-import fastifyCookie from '@fastify/cookie';
 import type { Queue } from 'bullmq';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
 import request, { type Response } from 'supertest';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { DataSource, IsNull } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { AuthModule } from '../src/modules/iam/auth/auth.module.js';
@@ -33,8 +31,7 @@ import { CookieCsrfGuard } from '../src/modules/iam/auth/guards/cookie-csrf.guar
 import { Public } from '@common/decorators/public.decorator.js';
 import { Roles } from '@common/decorators/roles.decorator.js';
 import { SystemRoleEnum } from '@common/enums/roles.enum.js';
-import { installRequestContextHook } from '@common/http/request-context.hook.js';
-import { RequestContextService } from '@common/context/request-context.service.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { RolesGuard } from '@common/guards/roles.guard.js';
 import { DatabaseModule } from '../src/infrastructure/database/database.module.js';
 import { RedisModule } from '../src/infrastructure/redis/redis.module.js';
@@ -59,10 +56,12 @@ import { DeviceTypeEnum } from '@common/enums/device.enum.js';
 import { UserCredentialRepository } from '@modules/iam/credentials/repositories/user-credential.repository.js';
 import { LoginAttemptService } from '@modules/iam/auth/services/login-attempt.service.js';
 import { HashingService } from '@infrastructure/crypto/services/hashing.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { AuthStateRedisError } from '@infrastructure/redis/services/auth-state.service.js';
 import { RedisUnavailableError } from '@infrastructure/redis/redis.errors.js';
 import type { LuaScript } from '@infrastructure/redis/lua/lua-script.js';
-import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
+import { configureApp, createFastifyAdapter } from '../src/app.bootstrap.js';
+import { validateEnv } from '../src/config/env.schema.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
 import { OtpService } from '@modules/iam/otp/otp.service.js';
@@ -74,6 +73,10 @@ import { EncryptionService } from '@infrastructure/crypto/services/encryption.se
 import { UserTotpCredentialEntity } from '@modules/iam/totp/entities/user-totp-credential.entity.js';
 import { UserRecoveryCodeEntity } from '@modules/iam/totp/entities/user-recovery-code.entity.js';
 import { AuthSessionIssuer } from '../src/modules/iam/auth/services/auth-session-issuer.service.js';
+import {
+  CAPTCHA_VERIFIER,
+  type ICaptchaVerifier,
+} from '@infrastructure/captcha/captcha-verifier.interface.js';
 import { Secret, TOTP } from 'otpauth';
 
 @Injectable()
@@ -170,8 +173,10 @@ describe('Auth HTTP integration', () => {
   let config: ConfigService;
   let cache: CacheService;
   let pepper: PepperService;
+  let redisKeyHasher: RedisKeyHasherService;
   let authState: AuthStateService;
   let jwt: CustomJwtService;
+  let captchaVerifier: ICaptchaVerifier;
   const sessionIds: string[] = [];
   const createdEmails: string[] = [];
   const signupTokenHashes: string[] = [];
@@ -184,6 +189,7 @@ describe('Auth HTTP integration', () => {
   beforeAll(async () => {
     process.env.THROTTLE_SHORT_LIMIT = '1000';
     process.env.THROTTLE_DEFAULT_LIMIT = '1000';
+    const env = validateEnv(process.env);
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule, RoleGuardTestModule],
     }).compile();
@@ -194,28 +200,10 @@ describe('Auth HTTP integration', () => {
     });
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter({ trustProxy: true }),
+      createFastifyAdapter(env),
     );
     config = app.get(ConfigService);
-    await app.register(fastifyCookie, {
-      secret: config.getOrThrow<string>('COOKIE_SECRET'),
-    });
-    installRequestContextHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-      app.get(RequestContextService),
-    );
-
-    app.setGlobalPrefix('api/v1');
-    installAuthNoStoreHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-    );
-    const origins = config.getOrThrow<string>('CORS_ORIGINS');
-    app.enableCors({
-      origin: origins
-        ? origins.split(',').map((origin) => origin.trim())
-        : false,
-      credentials: true,
-    });
+    await configureApp(app, env);
 
     await app.get(DataSource).synchronize();
     await app.init();
@@ -223,8 +211,10 @@ describe('Auth HTTP integration', () => {
     await clearThrottlerKeys(app.get<Redis>(REDIS_CLIENT));
     cache = app.get(CacheService);
     pepper = app.get(PepperService);
+    redisKeyHasher = app.get(RedisKeyHasherService);
     authState = app.get(AuthStateService);
     jwt = app.get(CustomJwtService);
+    captchaVerifier = app.get<ICaptchaVerifier>(CAPTCHA_VERIFIER);
   }, 30_000);
 
   it('composes global guards and scheduler once through AppModule', () => {
@@ -394,9 +384,7 @@ describe('Auth HTTP integration', () => {
 
   async function seedSignupToken(email: string, userAgent: string) {
     const rawToken = randomBytes(32).toString('base64url');
-    const tokenHash = pepper
-      .hash(HashPurpose.SIGNUP_TOKEN, rawToken)
-      .hash.toString('hex');
+    const tokenHash = redisKeyHasher.digest(HashPurpose.SIGNUP_TOKEN, rawToken);
     signupTokenHashes.push(tokenHash);
     await cache.set(
       tokenHash,
@@ -428,7 +416,7 @@ describe('Auth HTTP integration', () => {
       {
         email,
         displayName: 'Login Integration',
-        locale: 'en',
+        locale: SupportedLanguage.EN,
         markEmailVerified: options.verified ?? true,
       },
       dataSource.manager,
@@ -477,9 +465,10 @@ describe('Auth HTTP integration', () => {
   }
 
   async function clearPasswordResetCooldown(email: string): Promise<void> {
-    const noticeId = pepper
-      .hash(HashPurpose.OTP, `${email.trim().toLowerCase()}:notice:password-reset`)
-      .hash.toString('hex');
+    const noticeId = redisKeyHasher.digest(
+      HashPurpose.OTP,
+      `${email.trim().toLowerCase()}:notice:password-reset`,
+    );
     await cache.del(`{${noticeId}}:cooldown`, REDIS_PREFIXES.OTP);
   }
 
@@ -618,7 +607,7 @@ describe('Auth HTTP integration', () => {
     const user = await app
       .get(UsersService)
       .createUser(
-        { email, displayName: 'Fenced Session', locale: 'en' },
+        { email, displayName: 'Fenced Session', locale: SupportedLanguage.EN },
         dataSource.manager,
       );
     const refreshHash = pepper.hash(
@@ -939,9 +928,10 @@ describe('Auth HTTP integration', () => {
     createdEmails.push(email);
     const userAgent = 'Stage5 Integration Browser/1.0';
     const signupToken = randomBytes(32).toString('base64url');
-    const tokenHash = pepper
-      .hash(HashPurpose.SIGNUP_TOKEN, signupToken)
-      .hash.toString('hex');
+    const tokenHash = redisKeyHasher.digest(
+      HashPurpose.SIGNUP_TOKEN,
+      signupToken,
+    );
     signupTokenHashes.push(tokenHash);
     await cache.set(
       tokenHash,
@@ -966,7 +956,7 @@ describe('Auth HTTP integration', () => {
       .expect(201);
     expect(signupResponse.headers['cache-control']).toBe('no-store');
 
-    const signupCookies = signupResponse.headers['set-cookie'] as string[];
+    const signupCookies = signupResponse.headers['set-cookie'] as unknown as string[];
     const refreshCookieName = config.getOrThrow<string>('COOKIE_NAME');
     const refreshCookie = signupCookies.find((value) =>
       value.startsWith(`${refreshCookieName}=`),
@@ -997,7 +987,7 @@ describe('Auth HTTP integration', () => {
       .set('Cookie', refreshCookie.split(';', 1)[0])
       .expect(200);
     expect(refreshResponse.headers['cache-control']).toBe('no-store');
-    const refreshedCookies = refreshResponse.headers['set-cookie'] as string[];
+    const refreshedCookies = refreshResponse.headers['set-cookie'] as unknown as string[];
     const rotatedRefreshCookie = refreshedCookies.find((value) =>
       value.startsWith(`${refreshCookieName}=`),
     );
@@ -1026,7 +1016,7 @@ describe('Auth HTTP integration', () => {
 
     expect(logoutResponse.headers['cache-control']).toBe('no-store');
     const clearedRefreshCookie = (
-      logoutResponse.headers['set-cookie'] as string[]
+      logoutResponse.headers['set-cookie'] as unknown as string[]
     ).find((value) => value.startsWith(`${refreshCookieName}=`));
     expect(clearedRefreshCookie).toBeDefined();
     expect(clearedRefreshCookie).toMatch(/HttpOnly/i);
@@ -1047,7 +1037,11 @@ describe('Auth HTTP integration', () => {
     await app
       .get(UsersService)
       .createUser(
-        { email: registeredEmail, displayName: 'Existing', locale: 'en' },
+        {
+          email: registeredEmail,
+          displayName: 'Existing',
+          locale: SupportedLanguage.EN,
+        },
         app.get(DataSource).manager,
       );
 
@@ -1175,6 +1169,48 @@ describe('Auth HTTP integration', () => {
     expect(foreignOrigin.headers['set-cookie']).toBeUndefined();
   });
 
+  it('requires CAPTCHA on login, signup start, and password-reset requests when verification rejects', async () => {
+    const verify = vi
+      .spyOn(captchaVerifier, 'verify')
+      .mockResolvedValue(false);
+
+    try {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('Origin', config.getOrThrow<string>('APP_URL'))
+        .send({ email: 'captcha@example.test', password: 'Strong!Pass123' })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/signup/start')
+        .send({ email: 'captcha-signup@example.test' })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/password-reset/request')
+        .send({ email: 'captcha-reset@example.test' })
+        .expect(403);
+
+      expect(verify).toHaveBeenNthCalledWith(1, undefined, expect.any(String));
+      expect(verify).toHaveBeenNthCalledWith(2, undefined, expect.any(String));
+      expect(verify).toHaveBeenNthCalledWith(3, undefined, expect.any(String));
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/signup/start')
+        .send({
+          email: 'captcha-token@example.test',
+          'cf-turnstile-response': 'invalid-token',
+        })
+        .expect(403);
+      expect(verify).toHaveBeenLastCalledWith(
+        'invalid-token',
+        expect.any(String),
+      );
+    } finally {
+      verify.mockRestore();
+    }
+  });
+
   it('creates one session and stores only a peppered refresh-token hash on login', async () => {
     const email = `login-success-${randomUUID()}@example.test`;
     const password = 'Login-Password-Strong-1!';
@@ -1210,7 +1246,7 @@ describe('Auth HTTP integration', () => {
     expect(session.refreshTokenHash).toBeInstanceOf(Buffer);
 
     const refreshCookieName = config.getOrThrow<string>('COOKIE_NAME');
-    const cookies = response.headers['set-cookie'] as string[];
+    const cookies = response.headers['set-cookie'] as unknown as string[];
     const refreshCookie = cookies.find((value) =>
       value.startsWith(`${refreshCookieName}=`),
     );
@@ -1268,9 +1304,10 @@ describe('Auth HTTP integration', () => {
       expect(response.body.data).not.toHaveProperty('accessToken');
       expect(response.body.data).not.toHaveProperty('method');
       const challengeId = response.body.data.challengeId as string;
-      const challengeDigest = pepper
-        .hash(HashPurpose.LOGIN_CHALLENGE, challengeId)
-        .hash.toString('hex');
+      const challengeDigest = redisKeyHasher.digest(
+        HashPurpose.LOGIN_CHALLENGE,
+        challengeId,
+      );
       const challengeState = await cache.get<Record<string, unknown>>(
         `{${challengeDigest}}:login-challenge-state`,
         REDIS_PREFIXES.AUTH,
@@ -1393,7 +1430,7 @@ describe('Auth HTTP integration', () => {
       expect(sessions[0].refreshTokenLocator).toBeTruthy();
       expect(await authState.getActiveJti(sessions[0].id)).toBe(claims.jti);
 
-      const cookie = (response.headers['set-cookie'] as string[]).find(
+      const cookie = (response.headers['set-cookie'] as unknown as string[]).find(
         (value) =>
           value.startsWith(`${config.getOrThrow<string>('COOKIE_NAME')}=`),
       );

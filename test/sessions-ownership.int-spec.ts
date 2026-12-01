@@ -25,6 +25,7 @@ import { SessionMaintenanceService } from '@modules/iam/sessions/services/sessio
 import { AuthStateService } from '@infrastructure/redis/services/auth-state.service.js';
 import { UserEntity } from '@modules/iam/users/entities/user.entity.js';
 import { UsersService } from '@modules/iam/users/users.service.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 
 @Global()
 @Module({
@@ -102,7 +103,7 @@ describe('Session ownership and cleanup integration', () => {
       {
         email: `session-${randomUUID()}@example.test`,
         displayName: 'Session Integration User',
-        locale: 'en',
+        locale: SupportedLanguage.EN,
       },
       dataSource.manager,
     );

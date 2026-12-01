@@ -14,6 +14,7 @@ export enum HashPurpose {
   OAUTH_HANDOFF = 'oauth_handoff',
   EMAIL_CHANGE = 'email_change',
   TOTP_STATE = 'totp_state',
+  STEP_UP_STATE = 'step_up_state',
   RECOVERY_CODE = 'recovery_code',
   OTP = 'otp',
   LOGIN_IDENTIFIER = 'login_identifier',

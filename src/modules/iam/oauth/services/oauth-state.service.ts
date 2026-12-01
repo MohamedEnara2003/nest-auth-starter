@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { EnvConfig } from '@config/env.schema.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import { PENDING_STATE_SCRIPTS } from '@infrastructure/redis/lua/pending-state.scripts.js';
@@ -38,7 +38,7 @@ function timingSafeHexEquals(
 export class OAuthStateService {
   constructor(
     private readonly cache: CacheService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly config: ConfigService<EnvConfig, true>,
   ) {}
 
@@ -244,16 +244,15 @@ export class OAuthStateService {
   }
 
   private txSegments(state: string): [string, string] {
-    const digest = this.pepperService
-      .hash(HashPurpose.OAUTH_STATE, state)
-      .hash.toString('hex');
+    const digest = this.redisKeyHasher.digest(HashPurpose.OAUTH_STATE, state);
     return [`{${digest}}:oauth-state`, `{${digest}}:oauth-claim`];
   }
 
   private handoffSegments(handoffCode: string): [string, string] {
-    const digest = this.pepperService
-      .hash(HashPurpose.OAUTH_HANDOFF, handoffCode)
-      .hash.toString('hex');
+    const digest = this.redisKeyHasher.digest(
+      HashPurpose.OAUTH_HANDOFF,
+      handoffCode,
+    );
     return [`{${digest}}:oauth-handoff`, `{${digest}}:oauth-handoff-claim`];
   }
 

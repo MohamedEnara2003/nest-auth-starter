@@ -1,4 +1,5 @@
 import { AppLogger } from '@common/logger/logger.service.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { MailService } from './mail.service.js';
 import { MailJobName } from './types/mail.types.js';
 import { hashMailRecipient } from './utils/mail-recipient-hash.util.js';
@@ -94,7 +95,7 @@ describe('MailService logging', () => {
       userName: 'Totp User',
       variant: 'recovery_used',
       remainingCodesCount: 2,
-      lang: 'ar',
+      lang: SupportedLanguage.AR,
     });
 
     expect(prepareTwoFactorNoticePayload).toHaveBeenCalledWith(
@@ -132,7 +133,7 @@ describe('MailService logging', () => {
       userName: 'OAuth User',
       provider: 'Google',
       variant: 'unlinked',
-      lang: 'en',
+      lang: SupportedLanguage.EN,
     });
 
     expect(prepareOAuthNoticePayload).toHaveBeenCalledWith(

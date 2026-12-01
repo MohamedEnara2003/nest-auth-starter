@@ -16,8 +16,9 @@ import {
   VerificationCodeField,
 } from '@common/decorators/validations/field.decorator.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
+import { CaptchaRequestDto } from './captcha-request.dto.js';
 
-export class SignupStartDto {
+export class SignupStartDto extends CaptchaRequestDto {
   @ApiProperty({
     description:
       'Candidate signup email address (trimmed and lowercased). Sends a 6-digit OTP if unregistered or an account-exists notice if already registered.',

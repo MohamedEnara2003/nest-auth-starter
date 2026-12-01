@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { I18nService } from 'nestjs-i18n';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import type { I18nTranslations } from '@common/i18n/generated/i18n.generated.js';
 import { MailTemplatesService } from './mail-templates.service.js';
 
@@ -44,7 +45,7 @@ describe('MailTemplatesService two-factor notices', () => {
 
   const service = new MailTemplatesService(i18n, config);
 
-  it.each(['en', 'ar'] as const)(
+  it.each([SupportedLanguage.EN, SupportedLanguage.AR] as const)(
     'renders enabled, disabled, and legacy_reset variants in %s',
     async (lang) => {
       const dict = lang === 'ar' ? arMail : enMail;
@@ -72,7 +73,7 @@ describe('MailTemplatesService two-factor notices', () => {
     },
   );
 
-  it.each(['en', 'ar'] as const)(
+  it.each([SupportedLanguage.EN, SupportedLanguage.AR] as const)(
     'includes low-code warning when remainingCodesCount <= 2 and omits it when > 2 (%s)',
     async (lang) => {
       const low = await service.prepareTwoFactorNoticePayload(
@@ -95,7 +96,7 @@ describe('MailTemplatesService two-factor notices', () => {
     },
   );
 
-  it.each(['en', 'ar'] as const)(
+  it.each([SupportedLanguage.EN, SupportedLanguage.AR] as const)(
     'renders OAuth linked and unlinked security notices in %s',
     async (lang) => {
       const dict = lang === 'ar' ? arMail : enMail;

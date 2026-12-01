@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import fastifyCookie from '@fastify/cookie';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import {
-  FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
-import type { FastifyInstance } from 'fastify';
-import Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { Secret, TOTP } from 'otpauth';
 import request, { type Response } from 'supertest';
 import { DataSource } from 'typeorm';
@@ -17,9 +14,8 @@ import type { EnvConfig } from '@config/env.schema.js';
 import { AppLogger } from '@common/logger/logger.service.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
-import { installRequestContextHook } from '@common/http/request-context.hook.js';
-import { RequestContextService } from '@common/context/request-context.service.js';
-import { installAuthNoStoreHook } from '@common/http/auth-no-store.hook.js';
+import { configureApp, createFastifyAdapter } from '../src/app.bootstrap.js';
+import { validateEnv } from '../src/config/env.schema.js';
 import { resetAuditLogs } from './helpers/reset-audit-logs.js';
 import { HashingService } from '@infrastructure/crypto/services/hashing.service.js';
 import { CustomJwtService } from '@infrastructure/jwt/custom-jwt.service.js';
@@ -97,6 +93,7 @@ describe('Google OAuth HTTP integration', () => {
   const originalEnv: Record<string, string | undefined> = {};
 
   beforeAll(async () => {
+    const env = validateEnv(process.env);
     const issuerUrl = await mockOidc.start();
 
     const envOverrides: Record<string, string> = {
@@ -140,21 +137,11 @@ describe('Google OAuth HTTP integration', () => {
     });
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter({ trustProxy: true }),
+      createFastifyAdapter(env),
     );
     config = app.get(ConfigService);
     appUrl = config.getOrThrow<string>('APP_URL');
-    await app.register(fastifyCookie, {
-      secret: config.getOrThrow<string>('COOKIE_SECRET'),
-    });
-    installRequestContextHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-      app.get(RequestContextService),
-    );
-    app.setGlobalPrefix('api/v1');
-    installAuthNoStoreHook(
-      app.getHttpAdapter().getInstance() as FastifyInstance,
-    );
+    await configureApp(app, env);
 
     dataSource = app.get(DataSource);
     await dataSource.synchronize();

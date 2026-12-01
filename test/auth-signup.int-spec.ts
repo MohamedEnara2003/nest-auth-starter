@@ -13,10 +13,12 @@ import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { DeviceTypeEnum } from '@common/enums/device.enum.js';
 import { CommonModule } from '@common/common.module.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { CookieModule } from '@infrastructure/cookies/cookie.module.js';
 import { SIGNUP_TOKEN_COOKIE_NAME } from '@infrastructure/cookies/cookie.constants.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { CustomJwtModule } from '@infrastructure/jwt/custom-jwt.module.js';
 import { QUEUE_NAMES } from '@infrastructure/queue/queue.constants.js';
 import {
@@ -75,6 +77,7 @@ describe('Signup saga integration', () => {
   let authService: AuthService;
   let cache: CacheService;
   let pepper: PepperService;
+  let redisKeyHasher: RedisKeyHasherService;
   let authState: AuthStateService;
   let credentialRepository: UserCredentialRepository;
   let sessionsService: SessionsService;
@@ -110,6 +113,7 @@ describe('Signup saga integration', () => {
     authService = moduleRef.get(AuthService);
     cache = moduleRef.get(CacheService);
     pepper = moduleRef.get(PepperService);
+    redisKeyHasher = moduleRef.get(RedisKeyHasherService);
     authState = moduleRef.get(AuthStateService);
     credentialRepository = moduleRef.get(UserCredentialRepository);
     sessionsService = moduleRef.get(SessionsService);
@@ -170,9 +174,10 @@ describe('Signup saga integration', () => {
 
   async function createFixture(email = `signup-${randomUUID()}@example.test`) {
     const rawSignupToken = randomBytes(32).toString('base64url');
-    const tokenHash = pepper
-      .hash(HashPurpose.SIGNUP_TOKEN, rawSignupToken)
-      .hash.toString('hex');
+    const tokenHash = redisKeyHasher.digest(
+      HashPurpose.SIGNUP_TOKEN,
+      rawSignupToken,
+    );
     await cache.set(
       tokenHash,
       {
@@ -213,7 +218,7 @@ describe('Signup saga integration', () => {
       {
         email: fixture.email,
         displayName: 'Refresh integration user',
-        locale: 'en',
+        locale: SupportedLanguage.EN,
       },
       dataSource.manager,
     );
@@ -334,7 +339,7 @@ describe('Signup saga integration', () => {
       {
         email: fixture.email,
         displayName: 'Existing user',
-        locale: 'en',
+        locale: SupportedLanguage.EN,
       },
       dataSource.manager,
     );

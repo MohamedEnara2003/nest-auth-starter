@@ -67,4 +67,36 @@ export class PasswordResetTokenRepository extends BaseRepository<PasswordResetTo
       .execute()
       .then(({ affected }) => affected === 1);
   }
+
+  async pruneOlderThan(
+    cutoff: Date,
+    batchSize = 500,
+    maxBatches = 200,
+  ): Promise<number> {
+    let deleted = 0;
+    for (let batch = 0; batch < maxBatches; batch++) {
+      const rows = (await this.repo.query(
+        `WITH batch AS (
+           SELECT "id"
+           FROM "password_reset_tokens"
+           WHERE "expires_at" < $1
+              OR ("used_at" IS NOT NULL AND "used_at" < $1)
+           ORDER BY "created_at" ASC
+           LIMIT $2
+           FOR UPDATE SKIP LOCKED
+         ),
+         deleted AS (
+           DELETE FROM "password_reset_tokens"
+           WHERE "id" IN (SELECT "id" FROM batch)
+           RETURNING "id"
+         )
+         SELECT count(*)::int AS "deletedCount" FROM deleted`,
+        [cutoff, batchSize],
+      )) as Array<{ deletedCount: number }>;
+      const count = Number(rows[0]?.deletedCount ?? 0);
+      deleted += count;
+      if (count < batchSize) return deleted;
+    }
+    return deleted;
+  }
 }

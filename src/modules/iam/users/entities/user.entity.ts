@@ -18,6 +18,7 @@ import type { UserSessionEntity } from '@modules/iam/sessions/entities/user-sess
   where: '"phone" IS NOT NULL',
 })
 @Index('users_elevated_role_idx', ['role'], { where: `"role" <> 'user'` })
+@Index('users_created_at_id_idx', ['createdAt', 'id'])
 @Check('users_email_length', 'length("email") <= 320')
 @Check('users_email_lowercase', '"email" = lower("email")')
 @Check(

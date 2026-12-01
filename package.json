@@ -21,6 +21,7 @@
     "init:super-admin": "node dist/scripts/super-admin/initialize-super-admin.js",
     "init:super-admin:dev": "npm run build && npm run init:super-admin",
     "lint": "oxlint --type-aware src/ test/",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
     "check:deploy-config": "cross-env NODE_ENV=test vitest run src/config/checks/deployment-opt-out-check.spec.ts",
     "test": "cross-env NODE_ENV=test vitest run",
     "test:integration": "npm run build && cross-env NODE_ENV=test vitest run --config ./vitest.config.integration.ts",

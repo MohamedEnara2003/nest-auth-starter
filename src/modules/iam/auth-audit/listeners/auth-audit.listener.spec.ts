@@ -4,6 +4,8 @@ import {
   SECURITY_EVENTS,
   type RecoveryCodeFailedEvent,
   type RecoveryCodeLockedEvent,
+  type StepUpLockedEvent,
+  type StepUpVerificationFailedEvent,
   type TotpLockedEvent,
   type TotpVerificationFailedEvent,
 } from '@common/events/security.events.js';
@@ -84,10 +86,25 @@ describe('AuthAuditListener', () => {
       context: sampleContext,
     } satisfies RecoveryCodeLockedEvent);
 
+    emitter.emit(SECURITY_EVENTS.STEP_UP_VERIFICATION_FAILED, {
+      userId,
+      flow: 'change_password',
+      occurredAt: new Date(),
+      context: sampleContext,
+    } satisfies StepUpVerificationFailedEvent);
+
+    emitter.emit(SECURITY_EVENTS.STEP_UP_LOCKED, {
+      userId,
+      flow: 'totp_disable',
+      lockSeconds: 900,
+      occurredAt: new Date(),
+      context: sampleContext,
+    } satisfies StepUpLockedEvent);
+
     await new Promise<void>((resolve) => setImmediate(resolve));
     await listener.flush();
 
-    expect(auditService.recordBestEffort).toHaveBeenCalledTimes(5);
+    expect(auditService.recordBestEffort).toHaveBeenCalledTimes(7);
     expect(auditService.recordBestEffort).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: AuthAuditEventType.TOTP_VERIFICATION_FAILED,
@@ -107,6 +124,28 @@ describe('AuthAuditListener', () => {
         userId,
         failureReason: 'totp_locked',
         metadata: { lockSeconds: 900 },
+        context: sampleContext,
+      }),
+    );
+    expect(auditService.recordBestEffort).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: AuthAuditEventType.STEP_UP_VERIFICATION_FAILED,
+        outcome: AuthAuditOutcome.FAILURE,
+        severity: AuthAuditSeverity.WARN,
+        userId,
+        failureReason: 'invalid_password',
+        metadata: { flow: 'change_password' },
+        context: sampleContext,
+      }),
+    );
+    expect(auditService.recordBestEffort).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: AuthAuditEventType.STEP_UP_LOCKED,
+        outcome: AuthAuditOutcome.DENIED,
+        severity: AuthAuditSeverity.WARN,
+        userId,
+        failureReason: 'step_up_locked',
+        metadata: { flow: 'totp_disable', lockSeconds: 900 },
         context: sampleContext,
       }),
     );

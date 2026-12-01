@@ -22,8 +22,11 @@ const isMigrationTest = process.env.MIGRATION_TEST_DB === 'true';
 const databaseUrl = isMigrationTest
   ? (process.env.MIGRATION_TEST_DB_URL ??
     process.env.INTEGRATION_DB_URL ??
-    configuredDatabaseUrl)
-  : (process.env.INTEGRATION_DB_URL ?? configuredDatabaseUrl);
+    configuredDatabaseUrl ??
+    process.env.DB_URL)
+  : (process.env.INTEGRATION_DB_URL ??
+    configuredDatabaseUrl ??
+    process.env.DB_URL);
 if (!databaseUrl) {
   throw new Error(
     'Set INTEGRATION_DB_URL or configure DB_URL in .env or .env.development for integration tests',
@@ -94,6 +97,7 @@ Object.assign(process.env, {
   JWT_REFRESH_TOKEN_EXPIRES_IN: '7d',
   HMAC_PEPPERS: JSON.stringify({ 1: secret(), 2: secret() }),
   HMAC_PEPPER_CURRENT: '2',
+  REDIS_KEY_SECRET: secret(),
   TOTP_ENCRYPTION_KEYS: JSON.stringify({ 1: secret(), 2: secret() }),
   TOTP_ENCRYPTION_KEY_CURRENT: '2',
   COOKIE_SECRET: secret(),

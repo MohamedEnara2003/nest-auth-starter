@@ -21,6 +21,7 @@ import { RefreshService } from './services/refresh.service.js';
 import { LoginChallengeService } from './services/login-challenge.service.js';
 import { OAuthAuthService } from './services/oauth-auth.service.js';
 import { PasswordManagementService } from './services/password-management.service.js';
+import { CaptchaModule } from '@infrastructure/captcha/captcha.module.js';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { PasswordManagementService } from './services/password-management.servic
     CredentialsModule,
     AuthAuditModule,
     DatabaseModule,
+    CaptchaModule,
   ],
   controllers: [AuthController],
   providers: [

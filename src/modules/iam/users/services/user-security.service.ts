@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { FastifyReply } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { QueryFailedError } from 'typeorm';
+import type { StepUpFlow } from '@common/events/security.events.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { AppLogger } from '@common/logger/logger.service.js';
@@ -10,7 +11,7 @@ import type { AuthenticatedUser } from '@common/types/authenticated-user.model.j
 import type { SupportedLanguage } from '@common/types/i18n.type.js';
 import type { EnvConfig } from '@config/env.schema.js';
 import { CookieService } from '@infrastructure/cookies/cookie.service.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
@@ -65,7 +66,7 @@ export class UserSecurityService {
     private readonly credentialVerification: CredentialVerificationService,
     private readonly otpService: OtpService,
     private readonly cache: CacheService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly transactions: TransactionService,
     private readonly sessionsService: SessionsService,
     private readonly mailProducer: MailProducer,
@@ -86,7 +87,7 @@ export class UserSecurityService {
     dto: RequestEmailChangeDto,
   ): Promise<{ accepted: true }> {
     const user = await this.requireActiveVerifiedUser(userId);
-    await this.verifyPasswordOrThrow(userId, dto.password);
+    await this.verifyPasswordOrThrow(userId, dto.password, 'email_change');
 
     if (user.twoFactorEnabled) {
       assertSecondFactorPresent(dto);
@@ -273,7 +274,7 @@ export class UserSecurityService {
     password: string,
   ): Promise<TotpSetupResult> {
     const user = await this.requireActiveVerifiedUser(userId);
-    await this.verifyPasswordOrThrow(userId, password);
+    await this.verifyPasswordOrThrow(userId, password, 'totp_setup');
 
     if (user.twoFactorEnabled) {
       throw AppException.conflict(
@@ -413,7 +414,7 @@ export class UserSecurityService {
     user: AuthenticatedUser,
     dto: DisableTwoFactorDto,
   ): Promise<void> {
-    await this.verifyPasswordOrThrow(user.userId, dto.password);
+    await this.verifyPasswordOrThrow(user.userId, dto.password, 'totp_disable');
 
     const { email, displayName, locale, revokedSessionIds } =
       await this.transactions.runInTransaction(async (entityManager) => {
@@ -505,7 +506,11 @@ export class UserSecurityService {
     userId: string,
     dto: ReauthenticateWithTotpDto,
   ): Promise<{ recoveryCodes: string[] }> {
-    await this.verifyPasswordOrThrow(userId, dto.password);
+    await this.verifyPasswordOrThrow(
+      userId,
+      dto.password,
+      'recovery_codes_regenerate',
+    );
 
     const recoveryCodes = await this.transactions.runInTransaction(
       async (entityManager) => {
@@ -588,7 +593,7 @@ export class UserSecurityService {
       );
     }
 
-    await this.verifyPasswordOrThrow(userId, dto.password);
+    await this.verifyPasswordOrThrow(userId, dto.password, 'oauth_link');
 
     if (user.twoFactorEnabled) {
       assertSecondFactorPresent(dto);
@@ -688,7 +693,7 @@ export class UserSecurityService {
       );
     }
 
-    await this.verifyPasswordOrThrow(user.userId, dto.password);
+    await this.verifyPasswordOrThrow(user.userId, dto.password, 'oauth_unlink');
 
     if (preUser.twoFactorEnabled) {
       assertSecondFactorPresent(dto);
@@ -975,10 +980,12 @@ export class UserSecurityService {
   private async verifyPasswordOrThrow(
     userId: string,
     password: string,
+    flow: StepUpFlow,
   ): Promise<void> {
     const credential = await this.credentialVerification.verifyPassword(
       userId,
       password,
+      flow,
     );
     if (!credential) {
       throw this.invalidCredentials();
@@ -1025,9 +1032,7 @@ export class UserSecurityService {
   }
 
   private emailChangeSegments(userId: string): [string, string] {
-    const digest = this.pepperService
-      .hash(HashPurpose.EMAIL_CHANGE, userId)
-      .hash.toString('hex');
+    const digest = this.redisKeyHasher.digest(HashPurpose.EMAIL_CHANGE, userId);
     return [`{${digest}}:email-change-state`, `{${digest}}:email-change-claim`];
   }
 

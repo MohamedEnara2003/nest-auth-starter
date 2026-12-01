@@ -3,7 +3,7 @@ import { AppLogger } from '@common/logger/logger.service.js';
 import { SupportedLanguage } from '@common/types/i18n.type.js';
 import type { EnvConfig } from '@config/env.schema.js';
 import { CookieService } from '@infrastructure/cookies/cookie.service.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import type { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
@@ -45,9 +45,6 @@ describe('UserSecurityService', () => {
     del: ReturnType<typeof vi.fn>;
     buildKey: ReturnType<typeof vi.fn>;
     runScript: ReturnType<typeof vi.fn>;
-  };
-  let pepperService: {
-    hash: ReturnType<typeof vi.fn>;
   };
   let transactions: {
     runInTransaction: ReturnType<typeof vi.fn>;
@@ -131,9 +128,6 @@ describe('UserSecurityService', () => {
       buildKey: vi.fn((segment: string, ns: string) => `${ns}:${segment}`),
       runScript: vi.fn().mockResolvedValue(1),
     };
-    pepperService = {
-      hash: vi.fn(() => ({ hash: Buffer.alloc(32, 0xaa), version: 1 })),
-    };
     transactions = {
       runInTransaction: vi.fn(async (work: (em: unknown) => Promise<unknown>) =>
         work('tx-manager'),
@@ -214,7 +208,11 @@ describe('UserSecurityService', () => {
       credentialVerification as unknown as CredentialVerificationService,
       otpService as unknown as OtpService,
       cache as unknown as CacheService,
-      pepperService as unknown as PepperService,
+      {
+        digest: vi.fn((purpose: string, value: string) =>
+          Buffer.from(`${purpose}:${value}`).toString('hex'),
+        ),
+      } as unknown as RedisKeyHasherService,
       transactions as unknown as TransactionService,
       sessionsService as unknown as SessionsService,
       mailProducer as unknown as MailProducer,

@@ -1,8 +1,10 @@
 import { AppLogger } from '@common/logger/logger.service.js';
-import { InternalServerErrorException, OnModuleDestroy } from '@nestjs/common';
+import { AppException } from '@common/exceptions/app.exception.js';
+import { OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { Transporter } from 'nodemailer';
 import type { IMailProvider, MailRecipient } from '../types/mail.types.js';
+import { hashMailRecipient } from '../utils/mail-recipient-hash.util.js';
 
 export class SmtpMailProvider implements IMailProvider, OnModuleDestroy {
   private readonly transporter: Transporter;
@@ -40,7 +42,7 @@ export class SmtpMailProvider implements IMailProvider, OnModuleDestroy {
   ): Promise<void> {
     const sanitizedSubject = subject.replace(/[\r\n]+/g, ' ').trim();
     if (!sanitizedSubject) {
-      throw new InternalServerErrorException('Email subject cannot be empty');
+      throw AppException.internalError();
     }
 
     try {
@@ -52,7 +54,9 @@ export class SmtpMailProvider implements IMailProvider, OnModuleDestroy {
         subject: sanitizedSubject,
         html: htmlContent,
       });
-      this.logger.log(`SMTP email sent to ${to.email}`);
+      this.logger.log('SMTP email sent', {
+        recipientHash: hashMailRecipient(to.email),
+      });
     } catch (error) {
       this.logger.error(
         'SMTP email delivery failed',
@@ -60,7 +64,7 @@ export class SmtpMailProvider implements IMailProvider, OnModuleDestroy {
           ? (error.stack ?? error.message)
           : 'Unknown error',
       );
-      throw new InternalServerErrorException('Failed to send email');
+      throw AppException.mailSendFailed();
     }
   }
 

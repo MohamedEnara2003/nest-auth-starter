@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import type { Paginated } from '@common/pagination/pagination.types.js';
 import { BaseRepository } from '@infrastructure/database/base.repository.js';
 import { paginateOffset } from '@infrastructure/database/pagination/offset-paginator.js';
 import type { SortColumnMap } from '@infrastructure/database/pagination/pagination-sort.helper.js';
+import { TransactionService } from '@infrastructure/database/transaction.service.js';
 import type { ListAdminUsersQueryDto } from '../dtos/admin-users-query.dto.js';
 import { UserEntity } from '../entities/user.entity.js';
 
@@ -61,12 +62,28 @@ export class UserRepository extends BaseRepository<UserEntity> {
   constructor(
     @InjectRepository(UserEntity)
     repo: Repository<UserEntity>,
+    private readonly dataSource: DataSource,
+    @Optional() private readonly transactionService?: TransactionService,
   ) {
     super(repo);
   }
 
-  findPaginated(query: ListAdminUsersQueryDto): Promise<Paginated<UserEntity>> {
-    const qb = this.createQueryBuilder('user');
+  findPaginated(
+    query: ListAdminUsersQueryDto,
+    entityManager?: EntityManager,
+  ): Promise<Paginated<UserEntity>> {
+    if (!entityManager) {
+      if (this.transactionService) {
+        return this.transactionService.runInTransaction((manager) =>
+          this.findPaginated(query, manager),
+        );
+      }
+      return this.dataSource.transaction((manager) =>
+        this.findPaginated(query, manager),
+      );
+    }
+
+    const qb = this.createQueryBuilder('user', entityManager);
 
     if (query.status !== undefined) {
       qb.andWhere('user.status = :status', { status: query.status });
@@ -75,9 +92,10 @@ export class UserRepository extends BaseRepository<UserEntity> {
       qb.andWhere('user.role = :role', { role: query.role });
     }
     if (query.search !== undefined && query.search.trim().length > 0) {
-      const pattern = `%${query.search.trim()}%`;
+      const escaped = query.search.trim().replace(/[\\%_]/g, '\\$&');
+      const pattern = `%${escaped}%`;
       qb.andWhere(
-        '(user.email ILIKE :search OR user.display_name ILIKE :search)',
+        `(user.email ILIKE :search ESCAPE '\\' OR user.display_name ILIKE :search ESCAPE '\\')`,
         { search: pattern },
       );
     }
@@ -88,6 +106,8 @@ export class UserRepository extends BaseRepository<UserEntity> {
       sort: { sortBy: query.sortBy, sortOrder: query.sortOrder },
       allowlist: ADMIN_USER_SORT_COLUMNS,
       defaultSort: { sortKey: 'createdAt', direction: 'DESC' },
+      timeoutMs: 5000,
+      entityManager,
     });
   }
 

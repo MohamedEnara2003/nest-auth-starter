@@ -22,10 +22,8 @@ export class LogFileWriter implements OnModuleDestroy {
   }
 
   write(formatted: string): void {
-    if (this.streamError) {
-      throw this.streamError;
-    }
-    this.stream?.write(`${formatted}\n`);
+    if (this.streamError || !this.stream?.writable) return;
+    this.stream.write(`${formatted}\n`);
   }
 
   async onModuleDestroy(): Promise<void> {

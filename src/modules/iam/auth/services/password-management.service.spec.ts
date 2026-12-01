@@ -374,7 +374,11 @@ describe('PasswordManagementService', () => {
         totpService as unknown as TotpService,
         {
           getOrThrow: vi.fn((k: string) =>
-            k === 'PASSWORD_RESET_TTL_SECONDS' ? 3600 : 'http://localhost:3000',
+            k === 'PASSWORD_RESET_TTL_SECONDS'
+              ? 3600
+              : k === 'PASSWORD_RESET_PATH'
+                ? '/custom-reset'
+                : 'http://localhost:3000',
           ),
         } as unknown as ConfigService<EnvConfig, true>,
         { securityEvent: vi.fn() } as unknown as AppLogger,
@@ -396,7 +400,14 @@ describe('PasswordManagementService', () => {
         ([arg]) => (arg as { type: string }).type === 'send',
       );
       expect(sendCallsInFirstMinute).toHaveLength(1);
+      expect(
+        (sendCallsInFirstMinute[0][0] as { resetUrl: string }).resetUrl,
+      ).toContain('http://localhost:3000/custom-reset?token=');
       expect(saveResetToken).toHaveBeenCalledTimes(1);
+      expect(saveResetToken).toHaveBeenCalledWith(
+        expect.objectContaining({ redirectPath: '/custom-reset' }),
+        'tx-manager',
+      );
 
       // Advance past 60s 6 more times within 3600s -> capped at 5 'send' emails total
       for (let w = 0; w < 6; w++) {

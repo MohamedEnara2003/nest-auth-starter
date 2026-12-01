@@ -1,7 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { EnvConfig } from '@config/env.schema.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
-import type { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import type { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { LoginAttemptService } from './login-attempt.service.js';
 
@@ -19,11 +19,10 @@ describe('LoginAttemptService', () => {
         (key: string, namespace?: string) => `${namespace ?? 'cache'}:${key}`,
       ),
     };
-    const pepperService = {
-      hash: vi.fn((_purpose: HashPurpose, value: string) => ({
-        hash: Buffer.from(`digest:${value}`),
-        version: 1,
-      })),
+    const redisKeyHasher = {
+      digest: vi.fn((_purpose: HashPurpose, value: string) =>
+        Buffer.from(`digest:${value}`).toString('hex'),
+      ),
     };
     const config = {
       getOrThrow: vi.fn((key: string) => {
@@ -39,7 +38,7 @@ describe('LoginAttemptService', () => {
 
     service = new LoginAttemptService(
       cache as unknown as CacheService,
-      pepperService as unknown as PepperService,
+      redisKeyHasher as unknown as RedisKeyHasherService,
       config,
     );
   });

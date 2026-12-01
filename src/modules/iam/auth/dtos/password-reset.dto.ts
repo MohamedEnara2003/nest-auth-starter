@@ -13,8 +13,9 @@ import {
   TokenField,
 } from '@common/decorators/validations/field.decorator.js';
 import { Match } from '@common/decorators/validations/match.decorator.js';
+import { CaptchaRequestDto } from './captcha-request.dto.js';
 
-export class RequestPasswordResetDto {
+export class RequestPasswordResetDto extends CaptchaRequestDto {
   @ApiProperty({
     description:
       'Account email address (trimmed and lowercased). Enumeration-safe: always returns `202 Accepted` regardless of whether an active verified account exists.',

@@ -33,6 +33,7 @@ const deterministicEnv = {
   HMAC_PEPPERS: JSON.stringify({
     1: 'openapi-export-pepper-secret-with-at-least-32-chars',
   }),
+  REDIS_KEY_SECRET: 'openapi-export-redis-key-secret-with-at-least-32-chars',
   TOTP_ENCRYPTION_KEYS: JSON.stringify({
     1: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   }),

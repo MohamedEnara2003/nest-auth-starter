@@ -21,6 +21,10 @@ import { SessionRevokeReason } from '../enums/session-revoke-reason.enum.js';
 @Index('user_sessions_revoked_by_idx', ['revokedBy'], {
   where: '"revoked_by" IS NOT NULL',
 })
+@Index('user_sessions_revoked_at_idx', ['revokedAt'], {
+  where: '"revoked_at" IS NOT NULL',
+})
+@Index('user_sessions_absolute_expires_at_idx', ['absoluteExpiresAt'])
 @Check(
   'user_sessions_token_hash_len',
   'octet_length("refresh_token_hash") = 32',

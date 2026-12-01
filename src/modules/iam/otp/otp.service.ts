@@ -5,7 +5,7 @@ import { getEnv } from '@config/configuration.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
-import { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { MailProducer } from '@infrastructure/mail/mail.producer.js';
 import { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
@@ -26,7 +26,7 @@ export class OtpService {
 
   constructor(
     private readonly cache: CacheService,
-    private readonly pepperService: PepperService,
+    private readonly redisKeyHasher: RedisKeyHasherService,
     private readonly mailProducer: MailProducer,
     private readonly config: ConfigService,
   ) {}
@@ -129,9 +129,10 @@ export class OtpService {
     purpose: MailDispatchPurpose,
   ): Promise<MailDispatchSlot | null> {
     const normalizedEmail = this.normalize(email);
-    const id = this.pepperService
-      .hash(HashPurpose.OTP, `${normalizedEmail}:notice:${purpose}`)
-      .hash.toString('hex');
+    const id = this.redisKeyHasher.digest(
+      HashPurpose.OTP,
+      `${normalizedEmail}:notice:${purpose}`,
+    );
     const cooldownKey = this.cache.buildKey(
       `{${id}}:cooldown`,
       REDIS_PREFIXES.OTP,
@@ -214,9 +215,10 @@ export class OtpService {
     scopeId?: string,
   ): OtpKeys {
     const scope = scopeId === undefined ? '' : `:${scopeId}`;
-    const id = this.pepperService
-      .hash(HashPurpose.OTP, `${normalizedEmail}:${type}${scope}`)
-      .hash.toString('hex');
+    const id = this.redisKeyHasher.digest(
+      HashPurpose.OTP,
+      `${normalizedEmail}:${type}${scope}`,
+    );
     const build = (suffix: string) =>
       this.cache.buildKey(`{${id}}:${suffix}`, REDIS_PREFIXES.OTP);
 
@@ -236,9 +238,10 @@ export class OtpService {
     scopeId?: string,
   ): string {
     const scope = scopeId === undefined ? '' : `:${scopeId}`;
-    return this.pepperService
-      .hash(HashPurpose.OTP, `${normalizedEmail}:${type}${scope}:${otp}`)
-      .hash.toString('hex');
+    return this.redisKeyHasher.digest(
+      HashPurpose.OTP,
+      `${normalizedEmail}:${type}${scope}:${otp}`,
+    );
   }
 
   private get expirationTime(): number {

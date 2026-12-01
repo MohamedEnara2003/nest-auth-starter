@@ -1,3 +1,4 @@
+import type { StepUpFlow } from '@common/events/security.events.js';
 import type { SupportedLanguage } from '@common/types/i18n.type.js';
 import { AuthAuditEventType } from '../enums/auth-audit-event-type.enum.js';
 
@@ -86,6 +87,13 @@ export interface AuditEventMap {
   [AuthAuditEventType.PASSWORD_CHANGED]: {
     stepUpMethod: AuditStepUpMethod;
     revokedSessionCount: number;
+  };
+  [AuthAuditEventType.STEP_UP_VERIFICATION_FAILED]: {
+    flow: StepUpFlow;
+  };
+  [AuthAuditEventType.STEP_UP_LOCKED]: {
+    flow: StepUpFlow;
+    lockSeconds: number;
   };
 
   [AuthAuditEventType.TOTP_ENROLLMENT_STARTED]: Record<string, never>;

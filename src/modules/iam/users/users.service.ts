@@ -99,6 +99,7 @@ export class UsersService {
     const credential = await this.credentialVerification.verifyPassword(
       userId,
       dto.password,
+      'account_delete',
     );
     if (!credential) {
       throw AppException.unauthorized(

@@ -1,9 +1,8 @@
 import { EnvConfig } from '@config/env.schema.js';
+import { AppException } from '@common/exceptions/app.exception.js';
 import {
   Injectable,
-  InternalServerErrorException,
   OnModuleDestroy,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
@@ -44,7 +43,7 @@ export class Argon2Service implements OnModuleDestroy {
       try {
         return await argon2.hash(preHashedValue, this.options);
       } catch {
-        throw new InternalServerErrorException('Argon2 hashing failed');
+        throw AppException.internalError('error.internalError');
       }
     });
   }
@@ -99,11 +98,7 @@ export class Argon2Service implements OnModuleDestroy {
         if (index !== -1) {
           this.waitQueue.splice(index, 1);
         }
-        reject(
-          new ServiceUnavailableException(
-            'Server is busy processing security requests, please try again shortly.',
-          ),
-        );
+        reject(AppException.serviceUnavailable());
       }, this.queueTimeoutMs);
 
       // لا نمنع إغلاق Node.js بسبب مؤقت الانتظار
@@ -136,7 +131,7 @@ export class Argon2Service implements OnModuleDestroy {
     while (this.waitQueue.length > 0) {
       const item = this.waitQueue.shift()!;
       clearTimeout(item.timer);
-      item.reject(new ServiceUnavailableException('Server is shutting down'));
+      item.reject(AppException.serviceUnavailable());
     }
   }
 }

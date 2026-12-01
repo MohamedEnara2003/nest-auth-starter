@@ -203,4 +203,20 @@ describe('CookieService refresh cookie', () => {
       path: '/api/v1/auth/oauth/exchange',
     });
   });
+
+  it('namespaces OAuth cookies with COOKIE_PREFIX when customized', () => {
+    configValues.NODE_ENV = 'production';
+    configValues.COOKIE_SECURE = true;
+    configValues.COOKIE_PREFIX = 'acme';
+    vi.clearAllMocks();
+
+    service.setOAuthTxCookie(reply, 'tx-val');
+    service.setOAuthHandoffCookie(reply, 'handoff-val');
+    expect(vi.mocked(reply.setCookie).mock.calls[0][0]).toBe(
+      '__Secure-acme_oauth_tx',
+    );
+    expect(vi.mocked(reply.setCookie).mock.calls[1][0]).toBe(
+      '__Secure-acme_oauth_handoff',
+    );
+  });
 });

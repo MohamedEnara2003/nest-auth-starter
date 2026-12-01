@@ -1,4 +1,5 @@
 import type { AppLogger } from '@common/logger/logger.service.js';
+import { SupportedLanguage } from '@common/types/i18n.type.js';
 import { AUDIT_METADATA_MAX_BYTES } from '../constants/audit.constants.js';
 import { AuthAuditEventType } from '../enums/auth-audit-event-type.enum.js';
 import type { AuditEventMap } from '../interfaces/auth-audit-event-map.interface.js';
@@ -12,12 +13,14 @@ describe('AuditMetadataSanitizer', () => {
     return { sanitizer: new AuditMetadataSanitizer(logger), logger };
   };
 
-  it('preserves all allowlisted AuditEventMap metadata across all 35 AuthAuditEventType values', () => {
+  it('preserves all allowlisted AuditEventMap metadata across all 37 AuthAuditEventType values', () => {
     const { sanitizer, logger } = createSanitizer();
 
     const samples: { [K in AuthAuditEventType]: AuditEventMap[K] } = {
       [AuthAuditEventType.SIGNUP_VERIFIED]: {},
-      [AuthAuditEventType.SIGNUP_COMPLETED]: { locale: 'en' },
+      [AuthAuditEventType.SIGNUP_COMPLETED]: {
+        locale: SupportedLanguage.EN,
+      },
       [AuthAuditEventType.LOGIN_SUCCESS]: {
         method: 'password',
         evictedSessionCount: 1,
@@ -75,6 +78,13 @@ describe('AuditMetadataSanitizer', () => {
         stepUpMethod: 'totp',
         revokedSessionCount: 2,
       },
+      [AuthAuditEventType.STEP_UP_VERIFICATION_FAILED]: {
+        flow: 'change_password',
+      },
+      [AuthAuditEventType.STEP_UP_LOCKED]: {
+        flow: 'change_password',
+        lockSeconds: 900,
+      },
       [AuthAuditEventType.TOTP_ENROLLMENT_STARTED]: {},
       [AuthAuditEventType.TOTP_ENABLED]: {},
       [AuthAuditEventType.TOTP_DISABLED]: {
@@ -103,7 +113,7 @@ describe('AuditMetadataSanitizer', () => {
     };
 
     const allEvents = Object.values(AuthAuditEventType);
-    expect(allEvents).toHaveLength(35);
+    expect(allEvents).toHaveLength(37);
 
     for (const eventType of allEvents) {
       const sample = samples[eventType];

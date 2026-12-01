@@ -3,13 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { CookieSerializeOptions } from '@fastify/cookie';
 import {
-  OAUTH_HANDOFF_COOKIE_NAME,
+  DEFAULT_COOKIE_PREFIX,
   OAUTH_HANDOFF_COOKIE_PATH,
-  OAUTH_HANDOFF_SECURE_COOKIE_NAME,
-  OAUTH_TX_COOKIE_NAME,
   OAUTH_TX_COOKIE_PATH,
-  OAUTH_TX_SECURE_COOKIE_NAME,
   REFRESH_COOKIE_PATH,
+  resolveOAuthHandoffCookieName,
+  resolveOAuthTxCookieName,
   SIGNUP_TOKEN_COOKIE_NAME,
   SIGNUP_TOKEN_TTL_SECONDS,
 } from './cookie.constants.js';
@@ -147,15 +146,19 @@ export class CookieService implements ICookieService {
   }
 
   private getOAuthTxCookieName(): string {
-    return this.isSecureCookie()
-      ? OAUTH_TX_SECURE_COOKIE_NAME
-      : OAUTH_TX_COOKIE_NAME;
+    const prefix = this.configService.get<string>(
+      'COOKIE_PREFIX',
+      DEFAULT_COOKIE_PREFIX,
+    );
+    return resolveOAuthTxCookieName(prefix, this.isSecureCookie());
   }
 
   private getOAuthHandoffCookieName(): string {
-    return this.isSecureCookie()
-      ? OAUTH_HANDOFF_SECURE_COOKIE_NAME
-      : OAUTH_HANDOFF_COOKIE_NAME;
+    const prefix = this.configService.get<string>(
+      'COOKIE_PREFIX',
+      DEFAULT_COOKIE_PREFIX,
+    );
+    return resolveOAuthHandoffCookieName(prefix, this.isSecureCookie());
   }
 
   private oauthCookieOptions(

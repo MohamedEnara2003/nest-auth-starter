@@ -8,6 +8,7 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -78,6 +79,8 @@ import { CurrentUser } from '@common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '@common/types/authenticated-user.model.js';
 import { AuthThrottle } from '@common/decorators/auth-throttle.decorator.js';
 import { ResponseMessageResult } from '@common/types/response.model.js';
+import { RequireCaptcha } from '@common/decorators/require-captcha.decorator.js';
+import { CaptchaGuard } from '@infrastructure/captcha/captcha.guard.js';
 
 @ApiTags(SWAGGER_TAGS.AUTH)
 @Controller('auth')
@@ -85,6 +88,8 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @UseGuards(CaptchaGuard)
+  @RequireCaptcha()
   @Public()
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('response.auth.login')
@@ -93,7 +98,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Authenticate with email and password',
     description:
-      'Verifies email and Argon2id password credentials using constant-time dummy verification for unknown or locked identifiers. Requires an allow-listed `Origin` header (`CookieCsrfGuard`).\n\n- **2FA disabled**: Issues a session, sets the HttpOnly refresh token cookie (`__Secure-iam_rt` / `iam_rt`), evicts oldest sessions beyond `MAX_ACTIVE_SESSIONS`, and returns `SessionTokenResponseDto`.\n- **2FA enabled**: Returns `LoginChallengeResponseDto` (`{ requiresVerification: true, challengeId, expiresAt }`) without setting a session cookie; follow up with `POST /api/v1/auth/login/verify` or `POST /api/v1/auth/login/recovery`.',
+      'Verifies email and Argon2id password credentials using constant-time dummy verification for unknown or locked identifiers. Requires an allow-listed `Origin` header (`CookieCsrfGuard`). When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is also required.\n\n- **2FA disabled**: Issues a session, sets the HttpOnly refresh token cookie (`__Secure-iam_rt` / `iam_rt`), evicts oldest sessions beyond `MAX_ACTIVE_SESSIONS`, and returns `SessionTokenResponseDto`.\n- **2FA enabled**: Returns `LoginChallengeResponseDto` (`{ requiresVerification: true, challengeId, expiresAt }`) without setting a session cookie; follow up with `POST /api/v1/auth/login/verify` or `POST /api/v1/auth/login/recovery`.',
   })
   @ApiWrappedUnionResponse({
     status: HttpStatus.OK,
@@ -131,8 +136,9 @@ export class AuthController {
   })
   @ApiStandardErrorResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'Missing or disallowed `Origin` header (`CookieCsrfGuard`).',
-    errorCode: ErrorCode.AUTH_ORIGIN_REQUIRED,
+    description:
+      'Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.',
+    errorCode: [ErrorCode.AUTH_ORIGIN_REQUIRED, ErrorCode.AUTHZ_FORBIDDEN],
     messageExample: 'You do not have permission to perform this action.',
     pathExample: '/api/v1/auth/login',
   })
@@ -439,6 +445,8 @@ export class AuthController {
   }
 
   @Post('signup/start')
+  @UseGuards(CaptchaGuard)
+  @RequireCaptcha()
   @Public()
   @HttpCode(HttpStatus.ACCEPTED)
   @ResponseMessage('response.auth.signupStarted')
@@ -447,7 +455,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Start email signup and send a 6-digit verification OTP',
     description:
-      'Enumeration-safe signup initiation with a `200ms` minimum response time floor. Sends a 6-digit OTP to unregistered emails (`OTP_EXPIRATION_TIME`, default `300s`), sends an "account already exists" notice to registered emails, and suppresses internal OTP cooldown errors so both cases return identical `{ status: "sent", cooldownMs: 0 }`.',
+      'Enumeration-safe signup initiation with a `200ms` minimum response time floor. Sends a 6-digit OTP to unregistered emails (`OTP_EXPIRATION_TIME`, default `300s`), sends an "account already exists" notice to registered emails, and suppresses internal OTP cooldown errors so both cases return identical `{ status: "sent", cooldownMs: 0 }`. When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is required.',
   })
   @ApiWrappedResponse({
     status: HttpStatus.ACCEPTED,
@@ -467,8 +475,8 @@ export class AuthController {
   @ApiStandardErrorResponse({
     status: HttpStatus.FORBIDDEN,
     description:
-      'An auth cookie accompanied the request without an allow-listed `Origin` header (`CookieCsrfGuard`).',
-    errorCode: ErrorCode.AUTH_ORIGIN_REQUIRED,
+      'Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.',
+    errorCode: [ErrorCode.AUTH_ORIGIN_REQUIRED, ErrorCode.AUTHZ_FORBIDDEN],
     messageExample: 'You do not have permission to perform this action.',
     pathExample: '/api/v1/auth/signup/start',
   })
@@ -694,6 +702,8 @@ export class AuthController {
   }
 
   @Post('password-reset/request')
+  @UseGuards(CaptchaGuard)
+  @RequireCaptcha()
   @Public()
   @HttpCode(HttpStatus.ACCEPTED)
   @ResponseMessage('response.auth.passwordResetRequested')
@@ -702,7 +712,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Request a password reset email link',
     description:
-      'Enumeration-safe password reset initiation (`200ms` minimum response floor). Invalidates previous unused reset tokens for the user, persists a new pepper-hashed reset token (`PASSWORD_RESET_TTL_SECONDS`, default `3600s`), and enqueues an email containing `${APP_URL}/reset-password?token=<locator>.<secret>` when an active verified user exists (including OAuth-only accounts setting an initial password).',
+      'Enumeration-safe password reset initiation (`200ms` minimum response floor). Invalidates previous unused reset tokens for the user, persists a new pepper-hashed reset token (`PASSWORD_RESET_TTL_SECONDS`, default `3600s`), and enqueues an email containing `${APP_URL}/reset-password?token=<locator>.<secret>` when an active verified user exists (including OAuth-only accounts setting an initial password). When `TURNSTILE_SECRET_KEY` is configured, a valid `cf-turnstile-response` is required.',
   })
   @ApiWrappedResponse({
     status: HttpStatus.ACCEPTED,
@@ -722,8 +732,8 @@ export class AuthController {
   @ApiStandardErrorResponse({
     status: HttpStatus.FORBIDDEN,
     description:
-      'An auth cookie accompanied the request without an allow-listed `Origin` header (`CookieCsrfGuard`).',
-    errorCode: ErrorCode.AUTH_ORIGIN_REQUIRED,
+      'Missing or disallowed `Origin` header, or missing/invalid Turnstile response when CAPTCHA is enabled.',
+    errorCode: [ErrorCode.AUTH_ORIGIN_REQUIRED, ErrorCode.AUTHZ_FORBIDDEN],
     messageExample: 'You do not have permission to perform this action.',
     pathExample: '/api/v1/auth/password-reset/request',
   })

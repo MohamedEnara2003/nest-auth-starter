@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import type { MailProducer } from '@infrastructure/mail/mail.producer.js';
-import type { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import type { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
@@ -14,7 +14,7 @@ describe('OtpService', () => {
     buildKey: ReturnType<typeof vi.fn>;
   };
   let mailProducer: { enqueueOtpEmail: ReturnType<typeof vi.fn> };
-  let pepperService: { hash: ReturnType<typeof vi.fn> };
+  let redisKeyHasher: { digest: ReturnType<typeof vi.fn> };
   let service: OtpService;
 
   beforeEach(() => {
@@ -28,11 +28,10 @@ describe('OtpService', () => {
     mailProducer = {
       enqueueOtpEmail: vi.fn().mockResolvedValue(undefined),
     };
-    pepperService = {
-      hash: vi.fn((_purpose: unknown, value: string) => ({
-        hash: Buffer.from(`hashed:${value}`),
-        version: 1,
-      })),
+    redisKeyHasher = {
+      digest: vi.fn((_purpose: unknown, value: string) =>
+        Buffer.from(`hashed:${value}`).toString('hex'),
+      ),
     };
     const config = {
       getOrThrow: vi.fn((key: string) => {
@@ -50,7 +49,7 @@ describe('OtpService', () => {
 
     service = new OtpService(
       cache as unknown as CacheService,
-      pepperService as unknown as PepperService,
+      redisKeyHasher as unknown as RedisKeyHasherService,
       mailProducer as unknown as MailProducer,
       config,
     );

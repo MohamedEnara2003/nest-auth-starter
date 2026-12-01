@@ -3,9 +3,8 @@ import type { FastifyReply } from 'fastify';
 import { HashPurpose } from '@infrastructure/crypto/types/hashed-data.types.js';
 import { AppException } from '@common/exceptions/app.exception.js';
 import { ErrorCode } from '@common/exceptions/error-code.enum.js';
-import type { PepperService } from '@infrastructure/crypto/services/pepper.service.js';
+import type { RedisKeyHasherService } from '@infrastructure/crypto/services/redis-key-hasher.service.js';
 import { SIGNUP_TOKEN_COOKIE_NAME } from '@infrastructure/cookies/cookie.constants.js';
-import type { ICookieService } from '@infrastructure/cookies/cookie.interface.js';
 import { REDIS_PREFIXES } from '@infrastructure/redis/constants/redis.constants.js';
 import type { CacheService } from '@infrastructure/redis/services/cache.service.js';
 import { OTPTypeEnum } from '@common/enums/otp-type.enum.js';
@@ -23,6 +22,7 @@ describe('SignupService workflow', () => {
     releaseMailSlot: ReturnType<typeof vi.fn>;
   };
   let pepperService: { hash: ReturnType<typeof vi.fn> };
+  let redisKeyHasher: { digest: ReturnType<typeof vi.fn> };
   let cache: {
     set: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
@@ -56,7 +56,10 @@ describe('SignupService workflow', () => {
   };
 
   let mailProducer: { enqueueAccountExistsEmail: ReturnType<typeof vi.fn> };
-  let usersService: { findByNormalizedEmail: ReturnType<typeof vi.fn> };
+  let usersService: {
+    findByNormalizedEmail: ReturnType<typeof vi.fn>;
+    createUser: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
     otpService = {
@@ -74,6 +77,11 @@ describe('SignupService workflow', () => {
         hash: Buffer.from(`hashed:${value}`),
         version: 1,
       })),
+    };
+    redisKeyHasher = {
+      digest: vi.fn((_purpose: HashPurpose, value: string) =>
+        Buffer.from(`hashed:${value}`).toString('hex'),
+      ),
     };
     cache = {
       set: vi.fn().mockResolvedValue(undefined),
@@ -148,10 +156,10 @@ describe('SignupService workflow', () => {
 
     service = new SignupService(
       otpService as unknown as OtpService,
-      pepperService as unknown as PepperService,
+      redisKeyHasher as unknown as RedisKeyHasherService,
       hashingService as never,
       cache as unknown as CacheService,
-      cookieService as unknown as ICookieService,
+      cookieService as never,
       {
         runInTransaction: vi.fn(async (work: (manager: unknown) => unknown) =>
           work({}),
@@ -314,14 +322,14 @@ describe('SignupService workflow', () => {
       reply,
     );
 
-    const [, rawToken] = pepperService.hash.mock.calls[0];
+    const [, rawToken] = redisKeyHasher.digest.mock.calls[0];
     const expectedTokenHash = Buffer.from(`hashed:${rawToken}`).toString('hex');
     expect(otpService.verifyOTP).toHaveBeenCalledWith(
       ' User@Example.com ',
       '123456',
       OTPTypeEnum.CONFIRM_EMAIL,
     );
-    expect(pepperService.hash).toHaveBeenCalledWith(
+    expect(redisKeyHasher.digest).toHaveBeenCalledWith(
       HashPurpose.SIGNUP_TOKEN,
       rawToken,
     );
@@ -355,7 +363,7 @@ describe('SignupService workflow', () => {
         {} as FastifyReply,
       ),
     ).rejects.toThrow('invalid OTP');
-    expect(pepperService.hash).not.toHaveBeenCalled();
+    expect(redisKeyHasher.digest).not.toHaveBeenCalled();
     expect(cache.set).not.toHaveBeenCalled();
     expect(cookieService.setRefreshToken).not.toHaveBeenCalled();
   });
@@ -388,7 +396,7 @@ describe('SignupService workflow', () => {
       expect.any(Date),
     );
     expect(cookieService.clearSignupToken).toHaveBeenCalledWith(reply);
-    expect(pepperService.hash).toHaveBeenCalledWith(
+    expect(redisKeyHasher.digest).toHaveBeenCalledWith(
       HashPurpose.SIGNUP_TOKEN,
       signupToken,
     );

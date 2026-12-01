@@ -202,5 +202,6 @@ describe('CustomThrottlerGuard', () => {
 
     expect(error).toBeInstanceOf(AppException);
     expect(error).toMatchObject({ code: ErrorCode.RATE_LIMITED });
+    expect(error).toMatchObject({ retryAfterMs: 30_000 });
   });
 });

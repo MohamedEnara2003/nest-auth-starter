@@ -9,6 +9,10 @@ export class SessionRevocationWriter {
     private readonly logger: AppLogger,
   ) {}
 
+  async clearActiveMany(sessionIds: readonly string[]): Promise<void> {
+    await Promise.all(sessionIds.map((sessionId) => this.deleteActiveWithRetry(sessionId)));
+  }
+
   async revokeMany(sessionIds: readonly string[]): Promise<void> {
     for (let offset = 0; offset < sessionIds.length; offset += 50) {
       const batch = sessionIds.slice(offset, offset + 50);

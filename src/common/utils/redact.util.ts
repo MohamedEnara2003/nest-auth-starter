@@ -62,30 +62,36 @@ export function redactString(value: string): string {
     );
 }
 
-export function redactValue(obj: unknown): unknown {
+export function redactValue(obj: unknown, seen = new WeakSet<object>()): unknown {
   if (obj === null || obj === undefined) {
     return obj;
   }
   if (typeof obj === 'string') {
     return redactString(obj);
   }
+  if (obj instanceof Date) {
+    return obj.toISOString();
+  }
+  if (Buffer.isBuffer(obj)) {
+    return '***REDACTED_BUFFER***';
+  }
+  if (typeof obj !== 'object') {
+    return obj;
+  }
+  if (seen.has(obj)) {
+    return '[Circular]';
+  }
+  seen.add(obj);
   if (Array.isArray(obj)) {
-    return obj.map(redactValue);
+    return obj.map((item) => redactValue(item, seen));
   }
-  if (typeof obj === 'object') {
-    const redacted: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      if (isSensitiveKey(key)) {
-        redacted[key] = '***REDACTED***';
-      } else if (typeof value === 'string') {
-        redacted[key] = redactString(value);
-      } else if (typeof value === 'object' && value !== null) {
-        redacted[key] = redactValue(value);
-      } else {
-        redacted[key] = value;
-      }
+  const redacted: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (isSensitiveKey(key)) {
+      redacted[key] = '***REDACTED***';
+    } else {
+      redacted[key] = redactValue(value, seen);
     }
-    return redacted;
   }
-  return obj;
+  return redacted;
 }

@@ -252,4 +252,33 @@ describe('CustomJwtService', () => {
       ErrorCode.AUTH_TOKEN_INVALID,
     );
   });
+
+  it('merges optional AUTH_CLAIMS_CONTRIBUTOR claims without allowing reserved claim overwrite', async () => {
+    const config = {
+      getOrThrow: vi.fn((key: string) =>
+        key === 'JWT_KID' ? 'test-kid' : publicPem,
+      ),
+    } as unknown as ConfigService;
+    const contributedService = new CustomJwtService(jwtService, config as never, {
+      contributeClaims: vi.fn(async () => ({
+        tenantId: 'org-99',
+        sub: 'attacker-override',
+        sid: 'attacker-sid',
+        role: SystemRoleEnum.SUPER_ADMIN,
+      })),
+    });
+
+    const issued = await contributedService.issueAccessToken({
+      userId: 'user-id',
+      sessionId: 'session-id',
+      role: SystemRoleEnum.USER,
+    });
+    const decoded = jwtService.decode(issued.token) as Record<string, unknown>;
+    expect(decoded).toMatchObject({
+      sub: 'user-id',
+      sid: 'session-id',
+      role: SystemRoleEnum.USER,
+      tenantId: 'org-99',
+    });
+  });
 });
